@@ -1865,6 +1865,12 @@ export function createServerEnvironmentAtoms<R, E>(
         );
       }),
     }),
+    /** The server refetches these daily, so an open page keeps the answer it has. */
+    modelBenchmarks: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:model-benchmarks",
+      tag: WS_METHODS.serverGetModelBenchmarks,
+      staleTimeMs: 60 * 60 * 1000,
+    }),
     /** A finished year, so a saved answer is never read again. */
     wrappedHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:wrapped-history",
@@ -2316,6 +2322,14 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverRefreshUsageRates,
       concurrency: {
         mode: "singleFlight",
+        key: ({ environmentId }) => environmentId,
+      },
+    }),
+    setModelBenchmarksApiKey: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:set-model-benchmarks-api-key",
+      tag: WS_METHODS.serverSetModelBenchmarksApiKey,
+      concurrency: {
+        mode: "serial",
         key: ({ environmentId }) => environmentId,
       },
     }),

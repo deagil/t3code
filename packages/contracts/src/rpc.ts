@@ -449,6 +449,11 @@ import {
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+import {
+  ModelBenchmarks,
+  ModelBenchmarksApiKeyError,
+  ModelBenchmarksSetApiKeyInput,
+} from "./modelBenchmarks.ts";
 import { WrappedHistory, WrappedReadError } from "./wrapped.ts";
 import {
   StorageCleanupReport,
@@ -710,6 +715,8 @@ export const WS_METHODS = {
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
   serverGetWrappedHistory: "server.getWrappedHistory",
+  serverGetModelBenchmarks: "server.getModelBenchmarks",
+  serverSetModelBenchmarksApiKey: "server.setModelBenchmarksApiKey",
 
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
@@ -1380,6 +1387,18 @@ const WsServerGetWrappedHistoryRpc = Rpc.make(WS_METHODS.serverGetWrappedHistory
   payload: Schema.Struct({}),
   success: WrappedHistory,
   error: Schema.Union([EnvironmentAuthorizationError, WrappedReadError]),
+});
+
+const WsServerGetModelBenchmarksRpc = Rpc.make(WS_METHODS.serverGetModelBenchmarks, {
+  payload: Schema.Struct({}),
+  success: ModelBenchmarks,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsServerSetModelBenchmarksApiKeyRpc = Rpc.make(WS_METHODS.serverSetModelBenchmarksApiKey, {
+  payload: ModelBenchmarksSetApiKeyInput,
+  success: ModelBenchmarks,
+  error: Schema.Union([EnvironmentAuthorizationError, ModelBenchmarksApiKeyError]),
 });
 
 const WsServerSignalProcessRpc = Rpc.make(WS_METHODS.serverSignalProcess, {
@@ -2895,6 +2914,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerGetWrappedHistoryRpc,
+  WsServerGetModelBenchmarksRpc,
+  WsServerSetModelBenchmarksApiKeyRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,

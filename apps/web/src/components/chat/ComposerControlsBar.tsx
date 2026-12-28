@@ -27,6 +27,11 @@ import {
   describeComposerEffort,
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  composerModelTargetKey,
+  usePublishComposerModelTarget,
+} from "../models/composerModelTarget";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 
 /**
@@ -131,6 +136,29 @@ export function ComposerControlsBar(props: {
     modelPickerIconClassName,
     getModelDisabledReason,
   } = props;
+  const navigate = useNavigate();
+  const composerKey = composerModelTargetKey(
+    routeKind === "draft" && draftId
+      ? { kind: "draft", draftId }
+      : { kind: "server", threadRef: routeThreadRef },
+  );
+  usePublishComposerModelTarget(composerKey, {
+    environmentId,
+    instanceEntries: providerInstanceEntries,
+    modelOptionsByInstance,
+    selection: selectedModelSelection,
+    canPick:
+      !showProviderUnavailable &&
+      !providerCatalogPending &&
+      !isSendBusy &&
+      multipleModelSelections === null,
+    getDisabledReason: getModelDisabledReason,
+    pick: (instanceId, model, option) =>
+      onProviderModelSelect(instanceId, model, {
+        focusComposer: false,
+        ...(option ? { option } : {}),
+      }),
+  });
   const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode;
   const {
     accessDisplay,
@@ -230,6 +258,10 @@ export function ComposerControlsBar(props: {
           runtimeMode={compatibleRuntimeMode}
           runtimeModeOptions={compatibleRuntimeModeOptions}
           onRuntimeModeChange={handleRuntimeModeChange}
+          onCompareModels={() => {
+            onModelPickerOpenChange(false);
+            void navigate({ to: "/models", search: { composer: composerKey } });
+          }}
         />
       }
       terminalOpen={terminalOpen}

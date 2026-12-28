@@ -45,6 +45,7 @@
     "./mcpApps": "./src/mcpApps.ts",
     "./milestones": "./src/milestones.ts",
     "./model": "./src/model.ts",
+    "./modelBenchmarks": "./src/modelBenchmarks.ts",
     "./modelSelection": "./src/modelSelection.ts",
     "./orchestrationDispatch": "./src/orchestrationDispatch.ts",
     "./orchestrationProject": "./src/orchestrationProject.ts",

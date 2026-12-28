@@ -66,6 +66,7 @@ import {
   BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
+  ChartScatterIcon,
   GiftIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -2138,6 +2139,17 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:compare-models",
+    searchTerms: ["models", "compare", "benchmarks", "ranking", "intelligence", "speed", "cost"],
+    title: gt`Compare models`,
+    icon: <ChartScatterIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/models" });
     },
   });
 

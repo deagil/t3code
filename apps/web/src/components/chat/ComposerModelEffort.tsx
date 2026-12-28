@@ -10,12 +10,19 @@ import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
-import { CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
+import {
+  ChartScatterIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  WorkflowIcon,
+} from "lucide-react";
 import { type KeyboardEvent, type ReactNode, use, useRef, useState } from "react";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { cn } from "~/lib/utils";
+import { Button } from "../ui/button";
 import {
   Menu,
   MenuPopup,
@@ -765,6 +772,7 @@ export function ComposerPickerFooter(props: {
   runtimeMode: RuntimeMode;
   runtimeModeOptions: ReadonlyArray<RuntimeModeOption>;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
+  onCompareModels: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2">
@@ -775,6 +783,12 @@ export function ComposerPickerFooter(props: {
         options={props.runtimeModeOptions}
         onChange={props.onRuntimeModeChange}
       />
+      <div className="ms-auto">
+        <Button size="xs" variant="ghost" onClick={props.onCompareModels}>
+          <ChartScatterIcon />
+          <T>Compare</T>
+        </Button>
+      </div>
     </div>
   );
 }
