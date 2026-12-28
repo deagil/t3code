@@ -27,6 +27,7 @@ import {
 import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { cn } from "~/lib/utils";
 import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../providerInstances";
 
@@ -56,7 +57,7 @@ export function SubagentTooltipContent(props: {
     props.modelSelection ??
     (props.origin === "app_owned" ? props.childThread?.modelSelection : undefined);
   const {
-    modelLabel,
+    modelLabel: reportedModelLabel,
     modelSlug,
     workspace: metadata,
   } = resolveSubagentMetadata(
@@ -72,6 +73,9 @@ export function SubagentTooltipContent(props: {
     props.childProject.id !== props.parentThread.projectId;
   const preview = subagentCardPreview(props);
   const providerModel = props.provider?.models.find((candidate) => candidate.slug === modelSlug);
+  const modelLabel = providerModel
+    ? getTriggerDisplayModelName(providerModel, props.provider?.driver, props.provider?.models)
+    : reportedModelLabel;
   const childModel = props.provider
     ? (resolveSelectableModel(
         props.provider.driver,

@@ -47,7 +47,7 @@ const modelMentionPresentationAtom = Atom.family((key: string) =>
     );
     if (!entry) return null;
     const next: ModelMentionPresentation = {
-      label: getDisplayModelName(option),
+      label: getDisplayModelName(option, { catalog: provider.models }),
       providerLabel: option.subProvider ?? entry.displayName,
       driverKind: entry.driverKind,
       providerDisplayName: entry.displayName,

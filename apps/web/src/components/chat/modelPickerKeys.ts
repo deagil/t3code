@@ -1,7 +1,7 @@
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const MODEL_KEY_PREFIX = "model:";
-const LEGACY_SECTION_KEY_PREFIX = "legacy-models:";
+const OLDER_SECTION_KEY_PREFIX = "older-models:";
 const SUB_PROVIDER_SECTION_KEY_PREFIX = "sub-provider:";
 
 export function modelPickerModelKey(instanceId: ProviderInstanceId, slug: string): string {
@@ -37,13 +37,13 @@ export function parseModelPickerModelKey(
   };
 }
 
-export function modelPickerLegacySectionKey(instanceId: ProviderInstanceId): string {
-  return `${LEGACY_SECTION_KEY_PREFIX}${instanceId}`;
+export function modelPickerOlderSectionKey(instanceId: ProviderInstanceId): string {
+  return `${OLDER_SECTION_KEY_PREFIX}${instanceId}`;
 }
 
-export function parseModelPickerLegacySectionKey(key: string): ProviderInstanceId | null {
-  return key.startsWith(LEGACY_SECTION_KEY_PREFIX)
-    ? (key.slice(LEGACY_SECTION_KEY_PREFIX.length) as ProviderInstanceId)
+export function parseModelPickerOlderSectionKey(key: string): ProviderInstanceId | null {
+  return key.startsWith(OLDER_SECTION_KEY_PREFIX)
+    ? (key.slice(OLDER_SECTION_KEY_PREFIX.length) as ProviderInstanceId)
     : null;
 }
 

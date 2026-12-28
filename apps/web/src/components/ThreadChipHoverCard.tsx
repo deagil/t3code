@@ -48,7 +48,7 @@ export function ThreadChipHoverCard(props: {
     ? provider?.models.find((entry) => entry.slug === shell.modelSelection.model)
     : undefined;
   const modelLabel = model
-    ? getTriggerDisplayModelName(model, provider?.driver)
+    ? getTriggerDisplayModelName(model, provider?.driver, provider?.models)
     : shell?.modelSelection.model.trim();
   return (
     <ThreadHoverCard

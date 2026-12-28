@@ -38,7 +38,7 @@ export function matchComposerModelItems(input: {
     providerDisplayName: entry.displayName,
     acpRegistryAgentId: entry.acpRegistryAgentId,
     acpRegistryIconUrl: entry.acpRegistryIconUrl,
-    label: getDisplayModelName(option),
+    label: getDisplayModelName(option, { catalog: entry.models }),
     description: option.subProvider ?? entry.displayName,
   }));
 }

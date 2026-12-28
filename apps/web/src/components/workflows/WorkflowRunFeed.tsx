@@ -12,6 +12,7 @@ import type {
   WorkflowRun,
   WorkflowRunReference,
 } from "@t3tools/contracts/workflow";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import {
@@ -63,6 +64,7 @@ import { textDirection } from "../../textDirection";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import ChatMarkdown from "../ChatMarkdown";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -104,6 +106,13 @@ export interface WorkflowThreadTarget {
 
 // An agent that wrote a page gets a few lines of it; the rest is a click away.
 const SAID_SHOWN = 320;
+
+function workflowModelLabel(slug: string, provider: ServerProvider | undefined): string {
+  const model = provider?.models.find((candidate) => candidate.slug === slug);
+  return model
+    ? getTriggerDisplayModelName(model, provider?.driver, provider?.models)
+    : formatModelSlugName(slug);
+}
 
 // What waits on a person is what they came for, so it is in view when the run opens.
 const revealOnMount = (element: HTMLElement | null) => {
@@ -1333,7 +1342,7 @@ function WorkflowBeatRow({
   // A question waits on a person until its step ends, answered or not; the list of open
   // questions drops it a moment before the step reports done.
   const needsYou = (under && (asks || beat.kind === "ask")) || agentAsks !== null;
-  const model = modelSlug === null ? null : formatModelSlugName(modelSlug);
+  const model = modelSlug === null ? null : workflowModelLabel(modelSlug, provider);
   const verb = (() => {
     if (!under) return null;
     if (agentAsks !== null) return agentAsks;
@@ -1817,7 +1826,7 @@ function WorkflowAgentCard({
           ? gt`starting`
           : gt`working`;
   const sub = [
-    modelSlug === null ? null : formatModelSlugName(modelSlug),
+    modelSlug === null ? null : workflowModelLabel(modelSlug, provider),
     liveWord,
     length,
     beat.attempts > 1 ? nthTry(beat.attempts, m) : null,

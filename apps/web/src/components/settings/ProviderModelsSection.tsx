@@ -22,6 +22,7 @@ import type { CustomModelDefinition } from "@t3tools/shared/model";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
+import { getDisplayModelName } from "../chat/providerIconUtils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -469,6 +470,9 @@ export function ProviderModelsSection({
                 )}
                 <ProviderModelRow
                   model={model}
+                  label={
+                    model.isCustom ? model.name : getDisplayModelName(model, { catalog: models })
+                  }
                   isHidden={row.hidden}
                   isFavorite={group === "favorite"}
                   canMoveUp={rows[position - 1]?.group === group}
@@ -532,6 +536,7 @@ const REVEALED_ON_ROW =
 
 const ProviderModelRow = memo(function ProviderModelRow({
   model,
+  label,
   isHidden,
   isFavorite,
   canMoveUp,
@@ -548,6 +553,7 @@ const ProviderModelRow = memo(function ProviderModelRow({
   onRemove,
 }: {
   readonly model: ServerProviderModel;
+  readonly label: string;
   readonly isHidden: boolean;
   readonly isFavorite: boolean;
   readonly canMoveUp: boolean;
@@ -598,7 +604,7 @@ const ProviderModelRow = memo(function ProviderModelRow({
               isHidden ? "text-muted-foreground" : "text-foreground/90",
             )}
           >
-            {model.name}
+            {label}
           </span>
           {model.isCustom ? (
             <span className="shrink-0 text-xs text-muted-foreground">

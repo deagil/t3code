@@ -2175,7 +2175,11 @@ export default function ChatView(props: ChatViewProps) {
     (model) => model.slug === providerSubagentModelSlug,
   );
   const providerSubagentModelLabel = providerSubagentCatalogModel
-    ? getTriggerDisplayModelName(providerSubagentCatalogModel, selectedProviderEntry?.driverKind)
+    ? getTriggerDisplayModelName(
+        providerSubagentCatalogModel,
+        selectedProviderEntry?.driverKind,
+        providerSubagentModels,
+      )
     : formatModelSlugName(activeThread?.modelSelection.model ?? "");
   const providerSubagentEffortLabel =
     activeThread === undefined

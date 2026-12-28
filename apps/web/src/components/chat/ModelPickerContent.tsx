@@ -32,10 +32,10 @@ import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
 import {
-  modelPickerLegacySectionKey,
+  modelPickerOlderSectionKey,
   modelPickerModelKey,
   modelPickerSubProviderSectionKey,
-  parseModelPickerLegacySectionKey,
+  parseModelPickerOlderSectionKey,
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
@@ -46,7 +46,7 @@ import {
   ComboboxItem,
   ComboboxListVirtualized,
 } from "../ui/combobox";
-import { ModelEsque } from "./providerIconUtils";
+import { getDisplayModelName, isSupersededModel, type ModelEsque } from "./providerIconUtils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { registerModelPickerContent } from "../../modelPickerVisibility";
@@ -80,6 +80,7 @@ import { hasRuntimeModelCatalog } from "../../providerModels";
 type ModelPickerItem = {
   slug: string;
   name: string;
+  label: string;
   shortName?: string;
   subProvider?: string;
   badge?: "new";
@@ -475,15 +476,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     instanceId: selectedInstanceId === "favorites" ? undefined : selectedInstanceId,
   });
   const favoritesSet = new Set(favorites.map((fav) => providerModelKey(fav.provider, fav.model)));
-  const [expandedLegacyInstances, setExpandedLegacyInstances] = useState(
-    () =>
-      new Set<ProviderInstanceId>(
-        activeModel?.isLegacy &&
-          !favoritesSet.has(providerModelKey(props.activeInstanceId, activeModelSlug))
-          ? [props.activeInstanceId]
-          : [],
-      ),
+  const [expandedOlderInstances, setExpandedOlderInstances] = useState(
+    () => new Set<ProviderInstanceId>(),
   );
+  // Stays in the short list until the picker closes, so picking another model never moves rows.
+  const [initialModelKeys] = useState(() => new Set(selectedModelKeySet));
   // The thread's backend opens expanded, so its models show without a click.
   const [expandedSubProviderKeys, setExpandedSubProviderKeys] = useState(
     () =>
@@ -511,8 +508,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     });
   };
 
-  const toggleLegacySection = (instanceId: ProviderInstanceId) => {
-    setExpandedLegacyInstances((expanded) => {
+  const toggleOlderSection = (instanceId: ProviderInstanceId) => {
+    setExpandedOlderInstances((expanded) => {
       const next = new Set(expanded);
       if (next.has(instanceId)) {
         next.delete(instanceId);
@@ -618,6 +615,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         out.push({
           slug: model.slug,
           name: model.name,
+          label: getDisplayModelName(model, { catalog: entry.models }),
           ...(model.shortName ? { shortName: model.shortName } : {}),
           ...(model.subProvider ? { subProvider: model.subProvider } : {}),
           ...(model.badge ? { badge: model.badge } : {}),
@@ -639,6 +637,28 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return out;
   })();
 
+  // Compared with what this list offers: hiding Opus 5.6 in Settings leaves 5.5 the newest here.
+  const olderModelKeys = (() => {
+    const currentByInstance = new Map<ProviderInstanceId, ModelPickerItem[]>();
+    for (const model of flatModels) {
+      if (model.isLegacy || model.isUnavailable) continue;
+      const current = currentByInstance.get(model.instanceId);
+      if (current) current.push(model);
+      else currentByInstance.set(model.instanceId, [model]);
+    }
+    return new Set(
+      flatModels
+        .filter(
+          (model) =>
+            (model.isLegacy ||
+              isSupersededModel(model, currentByInstance.get(model.instanceId) ?? [])) &&
+            !favoritesSet.has(providerModelKey(model.instanceId, model.slug)) &&
+            !initialModelKeys.has(modelPickerModelKey(model.instanceId, model.slug)),
+        )
+        .map((model) => modelPickerModelKey(model.instanceId, model.slug)),
+    );
+  })();
+
   const subProvidersByInstance = new Map(
     instanceEntries.flatMap((entry) =>
       entry.snapshot.subProviders?.length
@@ -658,18 +678,18 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         previous === undefined ? ROW_UNITS : previous + ROW_SEPARATOR_UNITS + ROW_UNITS,
       );
     };
-    const tabsWithLegacyRow = new Set<ProviderInstanceId>();
+    const tabsWithOlderRow = new Set<ProviderInstanceId>();
     for (const model of flatModels) {
       if (!matchesLockedProvider(model)) continue;
       const isFavorite = favoritesSet.has(providerModelKey(model.instanceId, model.slug));
       if (isFavorite) addRow("favorites");
-      if (model.isLegacy && !isFavorite) {
-        tabsWithLegacyRow.add(model.instanceId);
+      if (olderModelKeys.has(modelPickerModelKey(model.instanceId, model.slug))) {
+        tabsWithOlderRow.add(model.instanceId);
       } else {
         addRow(model.instanceId);
       }
     }
-    for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
+    for (const instanceId of tabsWithOlderRow) addRow(instanceId);
     for (const [instanceId, subProviders] of subProvidersByInstance) {
       for (const _subProvider of subProviders) addRow(instanceId);
     }
@@ -743,25 +763,24 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     });
   })();
 
-  const legacySection = (() => {
+  const olderSection = (() => {
     if (isSearching || selectedInstanceId === "favorites") {
       return null;
     }
     const currentModels: ModelPickerItem[] = [];
-    const legacyModels: ModelPickerItem[] = [];
+    const olderModels: ModelPickerItem[] = [];
     for (const model of filteredModels) {
-      const isLegacy =
-        model.isLegacy && !favoritesSet.has(providerModelKey(model.instanceId, model.slug));
-      (isLegacy ? legacyModels : currentModels).push(model);
+      const isOlder = olderModelKeys.has(modelPickerModelKey(model.instanceId, model.slug));
+      (isOlder ? olderModels : currentModels).push(model);
     }
-    if (legacyModels.length === 0) {
+    if (olderModels.length === 0) {
       return null;
     }
     return {
-      key: modelPickerLegacySectionKey(selectedInstanceId),
+      key: modelPickerOlderSectionKey(selectedInstanceId),
       currentModels,
-      legacyModels,
-      isExpanded: expandedLegacyInstances.has(selectedInstanceId),
+      olderModels,
+      isExpanded: expandedOlderInstances.has(selectedInstanceId),
     };
   })();
 
@@ -805,12 +824,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         ),
       ];
     }
-    if (!legacySection) {
+    if (!olderSection) {
       return filteredModels;
     }
     return [
-      ...legacySection.currentModels,
-      ...(legacySection.isExpanded ? legacySection.legacyModels : []),
+      ...olderSection.currentModels,
+      ...(olderSection.isExpanded ? olderSection.olderModels : []),
     ];
   })();
 
@@ -857,8 +876,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     ...flatModels.map((model) => modelPickerModelKey(model.instanceId, model.slug)),
     ...new Set(
       flatModels
-        .filter((model) => model.isLegacy)
-        .map((model) => modelPickerLegacySectionKey(model.instanceId)),
+        .filter((model) => olderModelKeys.has(modelPickerModelKey(model.instanceId, model.slug)))
+        .map((model) => modelPickerOlderSectionKey(model.instanceId)),
     ),
     ...[...subProvidersByInstance].flatMap(([instanceId, subProviders]) =>
       subProviders.map((subProvider) =>
@@ -879,7 +898,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     }
     const modelKeys = visibleModels.map(keyOf);
     // The toggle trails the list, so expanding it reveals older models above it.
-    return legacySection ? [...modelKeys, legacySection.key] : modelKeys;
+    return olderSection ? [...modelKeys, olderSection.key] : modelKeys;
   })();
   const filteredModelByKey = ((): ReadonlyMap<string, ModelPickerItem> =>
     new Map(
@@ -1041,9 +1060,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             if (typeof modelKey !== "string") {
               return;
             }
-            const legacyInstanceId = parseModelPickerLegacySectionKey(modelKey);
-            if (legacyInstanceId) {
-              toggleLegacySection(legacyInstanceId);
+            const olderInstanceId = parseModelPickerOlderSectionKey(modelKey);
+            if (olderInstanceId) {
+              toggleOlderSection(olderInstanceId);
               return;
             }
             if (subProviderSectionByKey.has(modelKey)) {
@@ -1135,11 +1154,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                   (e as typeof e & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
                   e.preventDefault();
                   e.stopPropagation();
-                  const legacyInstanceId = parseModelPickerLegacySectionKey(
+                  const olderInstanceId = parseModelPickerOlderSectionKey(
                     highlightedModelKeyRef.current,
                   );
-                  if (legacyInstanceId) {
-                    toggleLegacySection(legacyInstanceId);
+                  if (olderInstanceId) {
+                    toggleOlderSection(olderInstanceId);
                     return;
                   }
                   if (subProviderSectionByKey.has(highlightedModelKeyRef.current)) {
@@ -1163,19 +1182,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               itemKeys={filteredItemKeys}
               extraData={modelListExtraData}
               renderItem={({ item: modelKey, index }) => {
-                if (legacySection?.key === modelKey) {
+                if (olderSection?.key === modelKey) {
                   return (
                     <ComboboxItem
                       hideIndicator
                       index={index}
                       value={modelKey}
-                      aria-expanded={legacySection.isExpanded}
+                      aria-expanded={olderSection.isExpanded}
                       className="group w-full cursor-pointer"
                     >
                       <span className="text-sm leading-snug text-muted-foreground group-hover:text-foreground group-data-highlighted:text-foreground">
-                        {legacySection.isExpanded
-                          ? gt({ context: "collapses the list of older models" })`Show less`
-                          : gt({ context: "expands the list of older models" })`Show more`}
+                        {olderSection.isExpanded ? gt`Show less` : gt`Show all`}
                       </span>
                     </ComboboxItem>
                   );
@@ -1236,7 +1253,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     key={modelKey}
                     index={index}
                     slug={model.slug}
-                    name={model.name}
+                    label={model.label}
+                    fullName={getDisplayModelName(model)}
                     subProvider={model.subProvider}
                     instanceId={model.instanceId}
                     driverKind={model.driverKind}

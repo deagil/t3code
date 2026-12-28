@@ -1153,7 +1153,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     (model) => model.slug === thread.modelSelection.model,
   );
   const modelLabel = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
+    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind, providerEntry?.models)
     : formatModelSlugName(thread.modelSelection.model);
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
@@ -2451,7 +2451,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     (model) => model.slug === thread.modelSelection.model,
   );
   const modelLabel = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
+    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind, providerEntry?.models)
     : thread.modelSelection.model;
   const runningTerminalIds = useThreadRunningTerminalIds({
     environmentId: thread.environmentId,

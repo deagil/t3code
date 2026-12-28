@@ -2,7 +2,6 @@ import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
-import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -16,7 +15,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
   slug: string;
-  name: string;
+  /** What the row shows: `fullName`, less the version when it is the newest. */
+  label: string;
+  fullName: string;
   subProvider?: string | undefined;
   instanceId: ProviderInstanceId;
   driverKind: ProviderDriverKind;
@@ -39,11 +40,6 @@ export const ModelListRow = memo(function ModelListRow(props: {
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
-  const model = {
-    slug: props.slug,
-    name: props.name,
-    subProvider: props.subProvider,
-  };
 
   const row = (
     <ComboboxItem
@@ -76,13 +72,16 @@ export const ModelListRow = memo(function ModelListRow(props: {
         <div className="flex min-w-0 items-center gap-2">
           <div
             className="min-w-0 truncate text-sm font-normal leading-snug"
-            // Names the row in full on hover only when it is cut off.
+            // Names the row in full on hover only when it is cut off or drops its version.
             onPointerEnter={(event) => {
               const name = event.currentTarget;
-              name.title = name.scrollWidth > name.clientWidth ? getDisplayModelName(model) : "";
+              name.title =
+                props.label !== props.fullName || name.scrollWidth > name.clientWidth
+                  ? props.fullName
+                  : "";
             }}
           >
-            {getDisplayModelName(model)}
+            {props.label}
             {/* The logo is decorative, so name the provider for screen readers. */}
             <span className="sr-only">, {props.providerDisplayName}</span>
           </div>

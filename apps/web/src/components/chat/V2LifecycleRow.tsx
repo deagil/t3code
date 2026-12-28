@@ -824,7 +824,7 @@ export function useModelSwitchNote(
   );
   if (!modelSwitch) return null;
   const label = resolveModelSwitchLabel(modelSwitch, providers, (model, provider) =>
-    getTriggerDisplayModelName(model, provider?.driver),
+    getTriggerDisplayModelName(model, provider?.driver, provider?.models),
   );
   if (label === null) return null;
   return (
@@ -906,7 +906,7 @@ function HandoffEndpoint(props: {
       : entry?.models.find((candidate) => candidate.slug === model);
   const label =
     providerModel !== undefined
-      ? getTriggerDisplayModelName(providerModel, entry?.driverKind)
+      ? getTriggerDisplayModelName(providerModel, entry?.driverKind, entry?.models)
       : model !== undefined && model.length > 0
         ? model
         : (entry?.displayName ?? props.instanceId);

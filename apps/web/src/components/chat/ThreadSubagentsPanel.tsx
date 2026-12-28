@@ -27,6 +27,7 @@ import {
 import { subagentRequest, threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { getTriggerDisplayModelName } from "./providerIconUtils";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
   OrchestrationV2Subagent,
@@ -497,7 +498,12 @@ function SubagentRowItem(props: {
     },
     m,
   );
-  const modelLabel = metadata.modelSlug !== null ? metadata.modelLabel : null;
+  const catalogModel = provider?.models.find((model) => model.slug === metadata.modelSlug);
+  const modelLabel = catalogModel
+    ? getTriggerDisplayModelName(catalogModel, provider?.driver, provider?.models)
+    : metadata.modelSlug !== null
+      ? metadata.modelLabel
+      : null;
   const branchLabel =
     childShell?.branch && childShell.branch !== ctx.currentThread?.branch
       ? childShell.branch
