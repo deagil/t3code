@@ -56,8 +56,8 @@ export function resolveServerBackedAppDisplayName(input: {
 }
 
 /**
- * Names the open thread: `project / thread` on desktop, where the OS already
- * shows the app, with the app name appended in browser tabs.
+ * Names the open thread in the window title. Desktop already shows the app, so
+ * the title is the thread; browser tabs append the app name.
  */
 export function resolveWindowTitle(input: {
   readonly appDisplayName: string;
@@ -75,11 +75,7 @@ export function resolveWindowTitle(input: {
 
   const projectTitle = input.projectTitle?.trim() ?? "";
   const context =
-    projectTitle === ""
-      ? threadTitle
-      : input.screenReader
-        ? `${threadTitle} - ${projectTitle}`
-        : `${projectTitle} / ${threadTitle}`;
+    input.screenReader && projectTitle !== "" ? `${threadTitle} - ${projectTitle}` : threadTitle;
   const title = status ? `${status}: ${context}` : context;
   return input.desktop ? title : `${title} - ${input.appDisplayName}`;
 }

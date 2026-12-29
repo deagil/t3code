@@ -154,7 +154,7 @@ function readOpenThreadRef(router: AppRouter): ScopedThreadRef | null {
 }
 
 /**
- * Names the open thread and its project in the window title, or the app when none is open.
+ * Names the open thread in the window title, or the app when none is open.
  * Screen readers read it on Alt+Tab, so it can lead with the thread and what it's doing.
  */
 function startDocumentTitle(router: AppRouter): void {
