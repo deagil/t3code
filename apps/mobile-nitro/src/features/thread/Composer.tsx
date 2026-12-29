@@ -204,6 +204,7 @@ import {
   useComposerLocalCommands,
 } from "./composerLocalCommands.ts";
 import { ComposerFeedback } from "./ComposerFeedback.tsx";
+import { ComposerContextChangesChip } from "./ComposerContextRow.tsx";
 import { ComposerUsageLimits } from "./ComposerUsageLimits.tsx";
 import { useDictation } from "./dictation.ts";
 import { globalVoiceSession } from "../voice/voiceSession.ts";
@@ -2035,6 +2036,12 @@ export const Composer = memo(function Composer(props: {
         onAddSecret={canAddSecret ? addSecret : null}
       />
       {recording || transcribing ? <DictationLevelPill levels={dictation.levels} /> : null}
+      <ComposerContextChangesChip
+        threadRef={props.threadRef}
+        cwd={cwd}
+        enabled={props.run !== undefined}
+        navigation={navigation}
+      />
       {props.accessory}
       {props.run?.userInput ? (
         <PendingUserInputCard

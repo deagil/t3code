@@ -2,6 +2,7 @@ import {
   composerRequiresModifier,
   composerShortcutEmpty,
 } from "@t3tools/client-runtime/composer-shortcut-context";
+import { composerContextChanges } from "@t3tools/client-runtime/composer-context-changes";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -439,6 +440,7 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
+import { ComposerContextChangesChip, ComposerContextRow } from "./chat/ComposerContextRow";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
@@ -2064,6 +2066,15 @@ export default function ChatView(props: ChatViewProps) {
     data: useThreadChatGitStatus(environmentId, gitStatusCwd, threadWorkspace),
     refresh: useEnvironmentQueryRefresh(gitStatusAtom).refresh,
   };
+  const composerGitStatus = useEnvironmentQuery(
+    gitStatusCwd === null
+      ? null
+      : vcsEnvironment.status({
+          environmentId,
+          input: { cwd: gitStatusCwd, omitWorkingTreeFiles: true },
+        }),
+  );
+  const composerChanges = composerContextChanges(composerGitStatus.data);
   // A checkout, reset or pull changes files without a workspace mutation, so Files also keys on
   // Git's HEAD commit, or on its branch from a server that does not send the commit.
   const filesHead = gitStatusQuery.data?.headSha ?? gitStatusQuery.data?.refName ?? null;
@@ -4504,6 +4515,14 @@ export default function ChatView(props: ChatViewProps) {
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}
                     />
+                    {composerChanges !== null && diffAvailable ? (
+                      <ComposerContextRow>
+                        <ComposerContextChangesChip
+                          changes={composerChanges}
+                          onOpen={openChangesFromThreadPanelStable}
+                        />
+                      </ComposerContextRow>
+                    ) : null}
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host

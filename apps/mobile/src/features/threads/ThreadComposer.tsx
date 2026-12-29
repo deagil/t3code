@@ -112,6 +112,7 @@ import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
+import { ComposerContextChangesChip } from "./ComposerContextRow";
 import {
   composerStripAttachments,
   type DraftComposerFileAttachment,
@@ -1038,6 +1039,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         style={{ maxWidth: props.contentMaxWidth }}
       >
         {props.draftControls}
+        <ComposerContextChangesChip
+          environmentId={props.environmentId}
+          threadId={props.selectedThread.id}
+          cwd={props.projectCwd}
+          enabled={!props.isDraft}
+        />
         {showsCommandMenu || showDictationLevel ? (
           <ComposerPopoverAnchor passthrough={!showsCommandMenu}>
             <Animated.View

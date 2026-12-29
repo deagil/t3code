@@ -265,6 +265,7 @@
     "./device/duo-viewer": "./src/device/duoViewer.ts",
     "./device/duo-control": "./src/device/duoControl.ts",
     "./diff-count": "./src/diffCount.ts",
+    "./composer-context-changes": "./src/composerContextChanges.ts",
     "./word-diff-coverage": "./src/wordDiffCoverage.ts",
     "./mcp-apps": "./src/mcpApps/host.ts",
     "./state/mcp-apps": "./src/state/mcpApps.ts",
