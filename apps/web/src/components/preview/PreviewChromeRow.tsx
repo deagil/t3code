@@ -1,6 +1,7 @@
 import type { PreviewViewportSetting } from "@t3tools/contracts/preview";
 import {
   PREVIEW_VIEWPORT_QUICK_SIZES,
+  isPreviewViewportDevicePresetId,
   previewViewportQuickSizeId,
   type PreviewViewportQuickSizeId,
 } from "@t3tools/shared/previewViewport";
@@ -8,38 +9,39 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
-  ExternalLink,
+  CheckIcon,
   Laptop,
-  Maximize2,
+  LinkIcon,
+  Maximize,
   Monitor,
   MousePointerClick,
-  PictureInPicture2,
   Smartphone,
+  Tablet,
 } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  useRef,
   useState,
 } from "react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { Button } from "~/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
+import { InputGroup, InputGroupInput } from "~/components/ui/input-group";
 import { Tooltip, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { showAnchoredCopyErrorToast } from "~/components/ui/anchoredCopyToast";
+import { useBrowserViewportPresetsStore } from "~/browser/browserViewportPresetsStore";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
-import { preloadThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayerHost";
-import {
-  PortraitScreenshotButton,
-  type PortraitScreenshotActions,
-} from "./PortraitScreenshotPanel";
 
 interface Props {
   url: string;
+  title?: string | undefined;
   loading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -52,14 +54,9 @@ interface Props {
   onRefresh: () => void;
   onStopLoading: () => void;
   onSubmit: (url: string) => void;
-  onOpenInBrowser?: (() => void) | undefined;
   onCapture?: ((record: boolean) => void) | undefined;
   captureDisabled?: boolean | undefined;
-  portrait?: PortraitScreenshotActions | undefined;
   recording?: boolean | undefined;
-  onPictureInPicture?: (() => void) | undefined;
-  pictureInPicture?: boolean | undefined;
-  pictureInPictureDisabled?: boolean | undefined;
   onPickElement?: (() => void) | undefined;
   pickActive?: boolean | undefined;
   pickDisabled?: boolean | undefined;
@@ -67,17 +64,34 @@ interface Props {
   viewport?: PreviewViewportSetting | undefined;
   onViewportChange?: ((setting: PreviewViewportSetting) => void) | undefined;
   viewportDisabled?: boolean | undefined;
-  trailingActions?: ReactNode;
+  addressActions?: ReactNode;
   leadingActions?: ReactNode;
 }
 
 const NOOP = () => {};
 
+function previewAddressParts(url: string): { readonly root: string; readonly rest: string } {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      const rest = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      return { root: parsed.host, rest: rest === "/" ? "" : rest };
+    }
+    if (parsed.protocol === "file:") {
+      return { root: parsed.pathname || url, rest: parsed.search + parsed.hash };
+    }
+  } catch {
+    // Search text and incomplete drafts stay as typed.
+  }
+  return { root: url, rest: "" };
+}
+
 const QUICK_SIZE_ICONS = {
-  fill: Maximize2,
-  iphone: Smartphone,
-  "macbook-air": Laptop,
-  "uhd-4k": Monitor,
+  fill: Maximize,
+  phone: Smartphone,
+  tablet: Tablet,
+  laptop: Laptop,
+  "4k": Monitor,
 } as const;
 
 function PreviewViewportSizeToggle({
@@ -90,27 +104,36 @@ function PreviewViewportSizeToggle({
   readonly onChange: (setting: PreviewViewportSetting) => void;
 }) {
   const gt = useGT();
+  const enabledIds = useBrowserViewportPresetsStore((state) => state.enabledIds);
   const selected = previewViewportQuickSizeId(viewport);
   const labels = {
     fill: gt`Fill preview pane`,
-    iphone: gt`iPhone`,
-    "macbook-air": gt`MacBook Air`,
-    "uhd-4k": gt`4K`,
+    phone: gt`Phone`,
+    tablet: gt`Tablet`,
+    laptop: gt`Laptop`,
+    "4k": gt`4K`,
   } as const satisfies Record<PreviewViewportQuickSizeId, string>;
+  const visibleSizes = PREVIEW_VIEWPORT_QUICK_SIZES.filter(
+    (size) =>
+      size.id === "fill" ||
+      (isPreviewViewportDevicePresetId(size.id) && enabledIds.includes(size.id)),
+  );
+  const selectedVisible =
+    selected !== null && visibleSizes.some((size) => size.id === selected) ? selected : null;
 
   return (
     <ToggleGroup
       aria-label={gt`Preview size`}
       disabled={disabled}
       size="xs"
-      value={selected === null ? [] : [selected]}
-      variant="segmented"
+      value={selectedVisible === null ? [] : [selectedVisible]}
+      variant="segmented-accent"
       onValueChange={(values) => {
         const next = PREVIEW_VIEWPORT_QUICK_SIZES.find((size) => size.id === values[0]);
         if (next) onChange(next.setting);
       }}
     >
-      {PREVIEW_VIEWPORT_QUICK_SIZES.map((size) => {
+      {visibleSizes.map((size) => {
         const Icon = QUICK_SIZE_ICONS[size.id];
         return (
           <SharedTooltipTrigger
@@ -126,8 +149,37 @@ function PreviewViewportSizeToggle({
   );
 }
 
+function CopyPreviewUrlButton({ url }: { readonly url: string }) {
+  const gt = useGT();
+  const m = useMessages();
+  const ref = useRef<HTMLButtonElement>(null);
+  const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
+    onError: (error) => showAnchoredCopyErrorToast(ref, error, m),
+  });
+
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          ref={ref}
+          variant="ghost"
+          size="icon-xs"
+          type="button"
+          aria-label={isCopied ? gt`Copied` : gt`Copy URL`}
+          disabled={url.length === 0}
+          onClick={() => copyToClipboard(url, undefined)}
+        />
+      }
+      label={isCopied ? gt`Copied` : gt`Copy URL`}
+    >
+      {isCopied ? <CheckIcon className="text-success" /> : <LinkIcon />}
+    </SharedTooltipTrigger>
+  );
+}
+
 export function PreviewChromeRow({
   url,
+  title,
   loading,
   canGoBack,
   canGoForward,
@@ -139,14 +191,9 @@ export function PreviewChromeRow({
   onRefresh,
   onStopLoading,
   onSubmit,
-  onOpenInBrowser,
   onCapture,
   captureDisabled,
-  portrait,
   recording,
-  onPictureInPicture,
-  pictureInPicture,
-  pictureInPictureDisabled,
   onPickElement,
   pickActive,
   pickDisabled,
@@ -154,12 +201,15 @@ export function PreviewChromeRow({
   viewport,
   onViewportChange,
   viewportDisabled,
-  trailingActions,
+  addressActions,
   leadingActions,
 }: Props) {
   const gt = useGT();
   const [draft, setDraft] = useState(url);
   const [inputFocused, setInputFocused] = useState(false);
+  const address = previewAddressParts(url);
+  const pageTitle = title?.trim() ?? "";
+  const showAddressDisplay = url.length > 0 && !inputFocused;
 
   const submit = (event?: FormEvent | KeyboardEvent) => {
     event?.preventDefault();
@@ -173,7 +223,7 @@ export function PreviewChromeRow({
     <div className="relative">
       <form
         onSubmit={submit}
-        className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2 in-data-[preview-panel-mode=inline]:mb-3 in-data-[preview-panel-mode=inline]:h-7 in-data-[preview-panel-mode=inline]:min-h-7 in-data-[preview-panel-mode=inline]:border-b-transparent"
+        className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2"
         data-surface-subheader
       >
         <div className="flex items-center gap-0.5" role="group" aria-label={gt`Navigation`}>
@@ -234,72 +284,92 @@ export function PreviewChromeRow({
 
         {leadingActions}
 
-        <InputGroup variant="ghost" className="group/address h-7 flex-1">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <InputGroupInput
-                  ref={inputRef}
-                  value={inputFocused ? draft : url}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onFocus={() => {
-                    setDraft(url);
-                    setInputFocused(true);
-                    queueMicrotask(() => inputRef.current?.select());
-                  }}
-                  onBlur={() => {
-                    setInputFocused(false);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing || event.keyCode === 229) {
-                      // A trusted Enter would still submit the form implicitly.
-                      if (event.key === "Enter") event.preventDefault();
-                      return;
-                    }
-                    if (event.key === "Enter") submit(event);
-                    if (event.key === "Escape") {
-                      event.preventDefault();
+        <div
+          className={cn(
+            "group/address relative min-w-0 flex-1 rounded-(--control-radius) pe-0 transition-colors hover:bg-accent focus-within:bg-accent has-[[data-slot=menu-trigger][aria-expanded=true]]:bg-accent",
+            url.length > 0
+              ? "hover:pe-14 focus-within:pe-14 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-14 any-pointer-coarse:pe-14"
+              : "hover:pe-8 focus-within:pe-8 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-8 any-pointer-coarse:pe-8",
+          )}
+        >
+          <InputGroup variant="ghost" className="h-7">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <InputGroupInput
+                    ref={inputRef}
+                    value={inputFocused ? draft : url}
+                    onChange={(event) => setDraft(event.target.value)}
+                    onFocus={() => {
                       setDraft(url);
-                      inputRef.current?.blur();
-                    }
-                  }}
-                  placeholder={gt`Search or enter URL`}
-                  aria-label={gt`Search or enter URL`}
-                  data-workspace-focus-default
-                  spellCheck={false}
-                  disabled={inputDisabled}
-                  data-preview-url-input
-                  size="sm"
-                />
-              }
-            />
-          </Tooltip>
-          {onOpenInBrowser && !inputFocused ? (
-            <InputGroupAddon align="inline-end">
-              {}
-              <span className="pointer-events-none flex opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/address:pointer-events-auto group-hover/address:opacity-100">
-                <SharedTooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={onOpenInBrowser}
-                      aria-label={gt`Open in system browser`}
-                      type="button"
-                    />
-                  }
-                  label={
-                    <>
-                      <T>Open in system browser</T>
-                    </>
-                  }
-                >
-                  <ExternalLink />
-                </SharedTooltipTrigger>
+                      setInputFocused(true);
+                      queueMicrotask(() => inputRef.current?.select());
+                    }}
+                    onBlur={() => {
+                      setInputFocused(false);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                        // A trusted Enter would still submit the form implicitly.
+                        if (event.key === "Enter") event.preventDefault();
+                        return;
+                      }
+                      if (event.key === "Enter") submit(event);
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        setDraft(url);
+                        inputRef.current?.blur();
+                      }
+                    }}
+                    placeholder={gt`Search or enter URL`}
+                    aria-label={gt`Search or enter URL`}
+                    data-workspace-focus-default
+                    spellCheck={false}
+                    disabled={inputDisabled}
+                    data-preview-url-input
+                    size="sm"
+                  />
+                }
+              />
+            </Tooltip>
+          </InputGroup>
+          {showAddressDisplay ? (
+            <div
+              aria-hidden
+              dir="ltr"
+              className={cn(
+                "pointer-events-none absolute inset-0 flex min-w-0 items-center overflow-hidden rounded-[inherit] bg-background pe-2.5 ps-2.5 text-base sm:text-sm",
+                url.length > 0
+                  ? "group-hover/address:pe-14 group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:pe-14 any-pointer-coarse:pe-14"
+                  : null,
+              )}
+            >
+              <div className="absolute inset-0 rounded-[inherit] bg-accent opacity-0 group-hover/address:opacity-100 group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:opacity-100" />
+              <span className="relative max-w-full shrink-0 truncate text-foreground">
+                {address.root}
               </span>
-            </InputGroupAddon>
+              {pageTitle.length > 0 ? (
+                <>
+                  <span className="relative shrink-0 px-1 text-muted-foreground group-hover/address:hidden group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:hidden any-pointer-coarse:hidden">
+                    /
+                  </span>
+                  <span className="relative min-w-0 truncate text-muted-foreground group-hover/address:hidden group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:hidden any-pointer-coarse:hidden">
+                    <bdi>{pageTitle}</bdi>
+                  </span>
+                </>
+              ) : null}
+              {address.rest.length > 0 ? (
+                <span className="relative hidden min-w-0 truncate text-muted-foreground group-hover/address:inline group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:inline any-pointer-coarse:inline">
+                  {address.rest}
+                </span>
+              ) : null}
+            </div>
           ) : null}
-        </InputGroup>
+          <div className="pointer-events-none absolute inset-y-0 end-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/address:pointer-events-auto group-hover/address:opacity-100 group-focus-within/address:pointer-events-auto group-focus-within/address:opacity-100 group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:pointer-events-auto group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 [&_button:hover]:bg-background [&_button:focus-visible]:bg-background [&_button[aria-expanded=true]]:bg-background">
+            {url.length > 0 ? <CopyPreviewUrlButton url={url} /> : null}
+            {addressActions}
+          </div>
+        </div>
 
         {onPickElement ? (
           <SharedTooltipTrigger
@@ -349,7 +419,6 @@ export function PreviewChromeRow({
             ) : null}
           </SharedTooltipTrigger>
         ) : null}
-        {portrait ? <PortraitScreenshotButton {...portrait} /> : null}
         {viewport && onViewportChange ? (
           <PreviewViewportSizeToggle
             viewport={viewport}
@@ -357,31 +426,6 @@ export function PreviewChromeRow({
             onChange={onViewportChange}
           />
         ) : null}
-        {onPictureInPicture ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={pictureInPicture ? "secondary" : "ghost"}
-                size="icon-xs"
-                onPointerEnter={
-                  pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer
-                }
-                onFocus={pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer}
-                onClick={onPictureInPicture}
-                aria-label={
-                  pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`
-                }
-                aria-pressed={pictureInPicture ? "true" : "false"}
-                type="button"
-                disabled={pictureInPictureDisabled}
-              />
-            }
-            label={pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`}
-          >
-            <PictureInPicture2 className={cn(pictureInPicture && "text-primary")} />
-          </SharedTooltipTrigger>
-        ) : null}
-        {trailingActions}
       </form>
       <div
         aria-hidden

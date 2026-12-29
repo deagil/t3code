@@ -1,11 +1,17 @@
 import type { DesktopPreviewRecordingInput } from "@t3tools/contracts/ipc";
 
 import { readPreviewAnnotationTheme } from "./annotationTheme";
+import {
+  drawPortraitScreenshot,
+  portraitCanvasSize,
+  type PortraitBackground,
+} from "./portraitScreenshot";
 
 interface RecordingDecorationOptions {
   readonly showKeyPresses: boolean;
   readonly showMousePresses: boolean;
   readonly frameRate: number;
+  readonly prettyBackground?: PortraitBackground | null;
 }
 
 export async function createRecordingCompositor(
@@ -24,36 +30,65 @@ export async function createRecordingCompositor(
   canvas.width = settings?.width ?? 1920;
   canvas.height = settings?.height ?? 1080;
   const decorations = new RecordingDecorations(options, readPreviewAnnotationTheme().primary);
+  const prettyBackground = options.prettyBackground ?? null;
+  const pageCanvas = prettyBackground ? document.createElement("canvas") : null;
+  const pageContext = pageCanvas?.getContext("2d", { alpha: false }) ?? null;
+  if (prettyBackground && !pageContext) throw new Error("Recording canvas is unavailable.");
   let disposed = false;
   let sized = false;
+  let pageWidth = canvas.width;
+  let pageHeight = canvas.height;
   let frameId: number | undefined;
   let timer: number | undefined;
+  const paintPage = (
+    target: CanvasRenderingContext2D,
+    targetWidth: number,
+    targetHeight: number,
+    now: number,
+  ) => {
+    const sourceWidth = video.videoWidth || targetWidth;
+    const sourceHeight = video.videoHeight || targetHeight;
+    const fit = Math.min(targetWidth / sourceWidth, targetHeight / sourceHeight);
+    const width = Math.round(sourceWidth * fit);
+    const height = Math.round(sourceHeight * fit);
+    const left = Math.floor((targetWidth - width) / 2);
+    const top = Math.floor((targetHeight - height) / 2);
+    if (width < targetWidth || height < targetHeight) {
+      target.fillStyle = "#000";
+      target.fillRect(0, 0, targetWidth, targetHeight);
+    }
+    target.drawImage(video, left, top, width, height);
+    target.save();
+    target.translate(left, top);
+    decorations.draw(target, width, height, now);
+    target.restore();
+  };
   const draw = () => {
     if (disposed || video.readyState < 2) return;
     // The encoded size stays at the first frame's: avc1 MP4 stores one set of decoder
     // parameters, so a resized source is letterboxed instead of changing the stream size.
     if (!sized) {
-      canvas.width = video.videoWidth || canvas.width;
-      canvas.height = video.videoHeight || canvas.height;
+      pageWidth = video.videoWidth || pageWidth;
+      pageHeight = video.videoHeight || pageHeight;
+      if (prettyBackground && pageCanvas) {
+        const layout = portraitCanvasSize(pageWidth, pageHeight);
+        canvas.width = layout.width;
+        canvas.height = layout.height;
+        pageCanvas.width = pageWidth;
+        pageCanvas.height = pageHeight;
+      } else {
+        canvas.width = pageWidth;
+        canvas.height = pageHeight;
+      }
       sized = true;
     }
-    const sourceWidth = video.videoWidth || canvas.width;
-    const sourceHeight = video.videoHeight || canvas.height;
-    const fit = Math.min(canvas.width / sourceWidth, canvas.height / sourceHeight);
-    const width = Math.round(sourceWidth * fit);
-    const height = Math.round(sourceHeight * fit);
-    const left = Math.floor((canvas.width - width) / 2);
-    const top = Math.floor((canvas.height - height) / 2);
-    if (width < canvas.width || height < canvas.height) {
-      context.fillStyle = "#000";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    context.drawImage(video, left, top, width, height);
     const now = performance.now();
-    context.save();
-    context.translate(left, top);
-    decorations.draw(context, width, height, now);
-    context.restore();
+    if (prettyBackground && pageCanvas && pageContext) {
+      paintPage(pageContext, pageWidth, pageHeight, now);
+      drawPortraitScreenshot(context, pageCanvas, pageWidth, pageHeight, prettyBackground);
+    } else {
+      paintPage(context, canvas.width, canvas.height, now);
+    }
     window.clearTimeout(timer);
     // captureStream only emits on a draw; repainting an idle frame lets the encoder sharpen it.
     const idle = 1000 / options.frameRate;

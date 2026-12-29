@@ -16,20 +16,20 @@ T3 Code includes a built-in preview browser beside your conversation so you and 
 Configure defaults in **Settings → Browser**:
 
 - **Browser profiles**: Maintain separate cookie/storage profiles and set a **Default browser profile**. Desktop users can copy signed-in cookies from Chrome, Safari, Firefox, Zen, or Helium ([Import browser sessions](./browser-import.md)).
-- **Viewport, zoom & appearance**: Set **Default browser viewport** (fill, freeform, or phone/tablet/desktop presets with portrait/landscape rotation), **Default browser zoom**, and **Default browser appearance** (system/light/dark). In a tab, the size buttons beside Annotate and Screenshot switch between filling the pane, iPhone, MacBook Air, and 4K without resizing the panel. The device toolbar stays hidden unless you open it from the tab menu.
+- **Viewport, zoom & appearance**: Set **Default browser viewport** (fill, freeform, or phone/tablet/desktop presets with portrait/landscape rotation), **Default browser zoom**, and **Default browser appearance** (system/light/dark). In a tab, the size buttons beside Annotate and Screenshot fill the pane or match Phone, Tablet, Laptop, and 4K without resizing the panel. Choose which of those sizes appear from **Browser presets** in the tab menu. The device toolbar stays hidden unless you open it from the tab menu.
 - **Links & search**: Configure **Open links in** and **Search engine**.
 
 ## Pick elements, annotate, and record
 
 - **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.
-- **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
-- **Portrait screenshots**: On the desktop app, the lotus button beside Screenshot places the page on a color, a built-in wallpaper, or an image background with a rounded edge, for demo and marketing images. The file is saved to the desktop.
+- **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**. On the desktop app, screenshots and recordings are saved to the desktop. The file name starts with the date and time, then the thread title, then whether it is a screenshot or a recording.
+- **Pretty Capture**: On the desktop app, turn on **Pretty Capture** in the browser tab menu to place screenshots and screen recordings on a color, a built-in wallpaper, or an image background with a rounded edge. **Pretty Capture Settings** chooses the background and shows the current page.
 
 ## Agent browser access
 
 Agents can open tabs, navigate, click, type, inspect accessibility snapshots, and take screenshots using T3 Code's `preview_*` tools.
 
 - Toggle **Settings → Browser → Agent browser access** (per environment or project override; takes effect when the next agent session starts). When it is off, T3 Code also stops turning on [Claude in Chrome](./providers-claude.md#claude-in-chrome) automatically. Your own Claude in Chrome settings, such as `--chrome`, still apply.
-- **Floating preview**: By default, agent-opened tabs float over chat, and closing the right panel floats its browser tab (**Settings → Browser → Auto-show floating preview**). Turn this off to open agent tabs in the right panel instead and to close the panel without a float.
+- **Floating preview**: By default, agent-opened tabs float over chat, and closing the right panel floats its browser tab (**Settings → Browser → Auto-show floating preview**). Turn this off to open agent tabs in the right panel instead and to close the panel without a float. In a tab, **Open in Mini-Preview** in the tab menu floats the page over chat.
 - **New thread from this composer**: Starting a new thread from the current composer copies this thread's open browser URLs onto the new thread. This thread's live tabs stay as they are.
 - **Take control**: Click **Take control** before interacting with an agent's tab, and release control when you want the agent to resume.

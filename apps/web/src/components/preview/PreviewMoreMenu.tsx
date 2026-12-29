@@ -1,11 +1,18 @@
 import type { DesktopPreviewColorScheme } from "@t3tools/contracts/ipc";
+import {
+  PREVIEW_VIEWPORT_DEVICE_PRESETS,
+  type PreviewViewportDevicePresetId,
+} from "@t3tools/shared/previewViewport";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useBrowserViewportPresetsStore } from "~/browser/browserViewportPresetsStore";
+import { usePrettyCaptureStore } from "~/browser/prettyCaptureStore";
 import { Button } from "~/components/ui/button";
 import {
   Menu,
+  MenuCheckboxItem,
   MenuItem,
   MenuPopup,
   MenuShortcut,
@@ -20,6 +27,9 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+
+import { preloadThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayerHost";
+import { PrettyCaptureSettings } from "./PrettyCaptureSettings";
 
 const COLOR_SCHEME_OPTIONS: ReadonlyArray<{
   value: DesktopPreviewColorScheme;
@@ -40,6 +50,9 @@ export interface PreviewMoreMenuActions {
   readonly clearCache: () => void;
   readonly openDevTools?: () => void;
   readonly toggleNativePictureInPicture?: () => void;
+  readonly openMiniPreview?: () => void;
+  readonly miniPreviewOpen?: boolean;
+  readonly miniPreviewDisabled?: boolean;
   readonly find?: () => void;
 }
 
@@ -54,6 +67,10 @@ interface Props {
   profileLabel: ReactNode;
   findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
+  prettyCapture?: {
+    readonly capturePage: () => Promise<Uint8Array>;
+    readonly onError: (error: unknown) => void;
+  };
 }
 
 const MenuTriggerButton = () => {
@@ -89,9 +106,20 @@ export function PreviewMoreMenu({
   profileLabel,
   findShortcutLabel,
   move,
+  prettyCapture,
 }: Props) {
   const gt = useGT();
   const m = useMessages();
+  const prettyCaptureEnabled = usePrettyCaptureStore((state) => state.enabled);
+  const setPrettyCaptureEnabled = usePrettyCaptureStore((state) => state.setEnabled);
+  const enabledPresetIds = useBrowserViewportPresetsStore((state) => state.enabledIds);
+  const setPresetEnabled = useBrowserViewportPresetsStore((state) => state.setEnabled);
+  const presetLabels = {
+    phone: gt`Phone`,
+    tablet: gt`Tablet`,
+    laptop: gt`Laptop`,
+    "4k": gt`4K`,
+  } as const satisfies Record<PreviewViewportDevicePresetId, string>;
   const zoomLabel = `${Math.round(zoomFactor * 100)}%`;
   const disabled = !enabled;
   return (
@@ -112,6 +140,20 @@ export function PreviewMoreMenu({
             <T>Toggle DevTools</T>
           </MenuItem>
         ) : null}
+        {actions.openMiniPreview ? (
+          <MenuItem
+            onClick={actions.openMiniPreview}
+            disabled={disabled || actions.miniPreviewDisabled}
+            onPointerEnter={
+              disabled || actions.miniPreviewDisabled ? undefined : preloadThreadPreviewMiniPlayer
+            }
+            onFocus={
+              disabled || actions.miniPreviewDisabled ? undefined : preloadThreadPreviewMiniPlayer
+            }
+          >
+            {actions.miniPreviewOpen ? gt`Close Mini-Preview` : gt`Open in Mini-Preview`}
+          </MenuItem>
+        ) : null}
         {actions.toggleNativePictureInPicture ? (
           <MenuItem onClick={actions.toggleNativePictureInPicture} disabled={disabled}>
             {nativePictureInPicture
@@ -123,6 +165,24 @@ export function PreviewMoreMenu({
         <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
           {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
         </MenuItem>
+        <MenuSub>
+          <MenuSubTrigger disabled={disabled}>
+            <T>Browser presets</T>
+          </MenuSubTrigger>
+          <MenuSubPopup>
+            {PREVIEW_VIEWPORT_DEVICE_PRESETS.map((preset) => (
+              <MenuCheckboxItem
+                key={preset.id}
+                checked={enabledPresetIds.includes(preset.id)}
+                closeOnClick={false}
+                disabled={disabled}
+                onCheckedChange={(checked) => setPresetEnabled(preset.id, checked === true)}
+              >
+                {presetLabels[preset.id]}
+              </MenuCheckboxItem>
+            ))}
+          </MenuSubPopup>
+        </MenuSub>
         <MenuSub>
           <MenuSubTrigger disabled={disabled}>
             <T>Appearance</T>
@@ -140,6 +200,31 @@ export function PreviewMoreMenu({
             </MenuRadioGroup>
           </MenuSubPopup>
         </MenuSub>
+        {prettyCapture ? (
+          <>
+            <MenuSeparator />
+            <MenuCheckboxItem
+              checked={prettyCaptureEnabled}
+              closeOnClick={false}
+              disabled={disabled}
+              onCheckedChange={setPrettyCaptureEnabled}
+              variant="switch"
+            >
+              <T>Pretty Capture</T>
+            </MenuCheckboxItem>
+            <MenuSub>
+              <MenuSubTrigger disabled={disabled}>
+                <T>Pretty Capture Settings</T>
+              </MenuSubTrigger>
+              <MenuSubPopup className="w-80">
+                <PrettyCaptureSettings
+                  capturePage={prettyCapture.capturePage}
+                  onError={prettyCapture.onError}
+                />
+              </MenuSubPopup>
+            </MenuSub>
+          </>
+        ) : null}
         <MenuSeparator />
         <MenuItem
           closeOnClick={false}

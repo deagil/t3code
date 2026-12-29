@@ -76,6 +76,10 @@ vi.mock("~/rpc/atomRegistry", () => ({
   appAtomRegistry: { set: registrySet },
 }));
 
+vi.mock("~/state/entities", () => ({
+  readThreadShell: () => null,
+}));
+
 vi.mock("~/hooks/useSettings", () => ({
   ensureClientSettingsHydrated: vi.fn(async () => undefined),
   getClientSettings: () => clientSettings,

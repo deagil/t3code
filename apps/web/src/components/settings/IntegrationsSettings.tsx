@@ -44,7 +44,10 @@ import {
 } from "@t3tools/contracts/settings";
 import { usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { isValidSearchUrlTemplate } from "@t3tools/shared/preview";
-import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
+import {
+  PREVIEW_VIEWPORT_PRESETS,
+  previewViewportSelectedPresetId,
+} from "@t3tools/shared/previewViewport";
 import { MoreVertical, Plus as PlusIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { useRef, useState } from "react";
@@ -299,13 +302,7 @@ async function importBrowserCookiesIntoTarget(
 
 const viewportSelectValue = (viewport: PreviewViewportSetting): string => {
   if (viewport._tag === "fill") return FILL_VALUE;
-  if (
-    viewport._tag === "preset" &&
-    PREVIEW_VIEWPORT_PRESETS.some((preset) => preset.id === viewport.presetId)
-  ) {
-    return viewport.presetId;
-  }
-  return RESPONSIVE_VALUE;
+  return previewViewportSelectedPresetId(viewport) ?? RESPONSIVE_VALUE;
 };
 
 /** Inline options lack an items map; bare SelectValue would display the stored fill token. */

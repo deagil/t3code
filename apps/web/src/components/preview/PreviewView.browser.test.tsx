@@ -321,19 +321,24 @@ describe("PreviewView", () => {
     expect(mocks.readArtifact).toHaveBeenCalledOnce();
   });
 
-  it("disables Float preview over chat on an idle server tab until a page loads", async () => {
+  it("disables Open in Mini-Preview on an idle server tab until a page loads", async () => {
     setup();
     mocks.idleServerTab = true;
     await using screen = await render(view());
+    await userEvent.hover(page.getByRole("textbox", { name: "Search or enter URL" }));
+    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
     await expect
-      .element(page.getByRole("button", { name: "Float preview over chat" }))
-      .toBeDisabled();
+      .element(page.getByRole("menuitem", { name: "Open in Mini-Preview" }))
+      .toHaveAttribute("aria-disabled", "true");
 
+    await userEvent.keyboard("{Escape}");
     mocks.idleServerTab = false;
     mocks.streamedServerTab = true;
     await screen.rerender(view());
+    await userEvent.hover(page.getByRole("textbox", { name: "Search or enter URL" }));
+    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
     await expect
-      .element(page.getByRole("button", { name: "Float preview over chat" }))
-      .toBeEnabled();
+      .element(page.getByRole("menuitem", { name: "Open in Mini-Preview" }))
+      .not.toHaveAttribute("aria-disabled", "true");
   });
 });

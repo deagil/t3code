@@ -2,11 +2,13 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { HtmlPreviewColor } from "@t3tools/contracts/preview";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { HtmlRenderTheme } from "@t3tools/shared/htmlRender";
+import { previewViewportForLegacyWire } from "@t3tools/shared/previewViewport";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { requestGuarded } from "../rpc/client.ts";
 import {
   createAtomCommandScheduler,
   createEnvironmentRpcCommand,
@@ -74,12 +76,24 @@ export function createPreviewEnvironmentAtoms<R, E>(
       tag: WS_METHODS.previewOpen,
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
+      execute: (input) =>
+        requestGuarded(
+          WS_METHODS.previewOpen,
+          input.viewport === undefined
+            ? input
+            : { ...input, viewport: previewViewportForLegacyWire(input.viewport) },
+        ),
     }),
     resize: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:resize",
       tag: WS_METHODS.previewResize,
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
+      execute: (input) =>
+        requestGuarded(WS_METHODS.previewResize, {
+          ...input,
+          viewport: previewViewportForLegacyWire(input.viewport),
+        }),
     }),
     adjust: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:adjust",

@@ -8,9 +8,12 @@ import {
   PREVIEW_ZOOM_LEVELS,
   type PreviewAdjustInput,
   type PreviewSessionSnapshot,
-  type PreviewViewportSetting,
 } from "@t3tools/contracts/preview";
-import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
+import {
+  PREVIEW_VIEWPORT_DEVICE_PRESETS,
+  previewViewportQuickSizeId,
+  type PreviewViewportDevicePresetId,
+} from "@t3tools/shared/previewViewport";
 import { msg, useGT, useMessages } from "gt-react-native";
 
 import { ControlPill } from "../../components/ui/ControlPill";
@@ -31,41 +34,30 @@ const APPEARANCES = [
   { id: "dark", title: msg({ context: "appearance option" })`Dark` },
 ] as const;
 
-const fourK = PREVIEW_VIEWPORT_PRESETS.find((preset) => preset.id === "uhd-4k");
+const viewportTitle = (id: PreviewViewportDevicePresetId) => {
+  switch (id) {
+    case "phone":
+      return msg("Phone");
+    case "tablet":
+      return msg("Tablet");
+    case "laptop":
+      return msg("Laptop");
+    case "4k":
+      return msg("4K");
+    default: {
+      const exhaustive: never = id;
+      return exhaustive;
+    }
+  }
+};
 
 const VIEWPORTS = [
   { id: "fill", title: msg("Fit to screen"), setting: FILL_PREVIEW_VIEWPORT },
-  ...(["Phone", "Tablet", "Desktop"] as const).flatMap((category) => {
-    const preset = PREVIEW_VIEWPORT_PRESETS.find((candidate) => candidate.category === category);
-    if (!preset) return [];
-    const setting: PreviewViewportSetting = {
-      _tag: "preset",
-      presetId: preset.id,
-      width: preset.width,
-      height: preset.height,
-    };
-    const title =
-      category === "Phone"
-        ? msg`Phone (${{ device: preset.label }})`
-        : category === "Tablet"
-          ? msg`Tablet (${{ device: preset.label }})`
-          : msg`Desktop (${{ device: preset.label }})`;
-    return [{ id: `preset:${preset.id}`, title, setting }];
-  }),
-  ...(fourK
-    ? [
-        {
-          id: `preset:${fourK.id}`,
-          title: msg("4K"),
-          setting: {
-            _tag: "preset" as const,
-            presetId: fourK.id,
-            width: fourK.width,
-            height: fourK.height,
-          },
-        },
-      ]
-    : []),
+  ...PREVIEW_VIEWPORT_DEVICE_PRESETS.map((preset) => ({
+    id: preset.id,
+    title: viewportTitle(preset.id),
+    setting: preset.setting,
+  })),
 ];
 
 export function BrowserTabMenu({
@@ -98,11 +90,7 @@ export function BrowserTabMenu({
       Math.min(Math.max((zoomIndex < 0 ? 7 : zoomIndex) + step, 0), PREVIEW_ZOOM_LEVELS.length - 1)
     ]!;
   const viewportId =
-    tab.viewport === undefined || tab.viewport._tag === "fill"
-      ? "fill"
-      : tab.viewport._tag === "preset"
-        ? `preset:${tab.viewport.presetId}`
-        : "custom";
+    tab.viewport === undefined ? "fill" : (previewViewportQuickSizeId(tab.viewport) ?? "custom");
 
   const closeAction: MenuAction = {
     id: "close",

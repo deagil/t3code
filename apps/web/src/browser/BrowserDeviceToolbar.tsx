@@ -4,7 +4,11 @@ import {
   PREVIEW_VIEWPORT_MIN_DIMENSION,
   type PreviewViewportSetting,
 } from "@t3tools/contracts/preview";
-import { PREVIEW_VIEWPORT_PRESETS, resolvePreviewViewport } from "@t3tools/shared/previewViewport";
+import {
+  PREVIEW_VIEWPORT_PRESETS,
+  previewViewportSelectedPresetId,
+  resolvePreviewViewport,
+} from "@t3tools/shared/previewViewport";
 import { Link2, Unlink2, X } from "lucide-react";
 import { useState } from "react";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -65,11 +69,7 @@ export function BrowserDeviceToolbar({
     width: String(setting.width),
     height: String(setting.height),
   };
-  const selectedValue =
-    setting._tag === "preset" &&
-    PREVIEW_VIEWPORT_PRESETS.some((preset) => preset.id === setting.presetId)
-      ? setting.presetId
-      : RESPONSIVE_VALUE;
+  const selectedValue = previewViewportSelectedPresetId(setting) ?? RESPONSIVE_VALUE;
   const typedWidth = Number(presentedSize.width);
   const typedHeight = Number(presentedSize.height);
   const { width: customWidth, height: customHeight } =

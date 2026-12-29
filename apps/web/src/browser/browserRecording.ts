@@ -11,8 +11,10 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { previewBridge } from "~/components/preview/previewBridge";
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
+import { readThreadShell } from "~/state/entities";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
+import { resolvePrettyCaptureBackground, usePrettyCaptureStore } from "./prettyCaptureStore";
 import { createRecordingCompositor } from "./recordingCompositor";
 
 import { acquireBrowserSurfaceActivity } from "./browserSurfaceStore";
@@ -643,6 +645,9 @@ export async function startBrowserRecording(
           showKeyPresses: settings.browserRecordingShowKeyPresses,
           showMousePresses: settings.browserRecordingShowMousePresses,
           frameRate,
+          prettyBackground: usePrettyCaptureStore.getState().enabled
+            ? resolvePrettyCaptureBackground()
+            : null,
         },
         (listener) =>
           bridge.recording.onInput((event) => {
@@ -741,10 +746,15 @@ const finalizeBrowserRecording = async (
       }
       try {
         const blob = new Blob(recording.chunks, { type: mimeType });
+        const threadTitle =
+          recording.threadRef === null
+            ? undefined
+            : (readThreadShell(recording.threadRef)?.title ?? undefined);
         const artifact = await bridge.recording.save(
           tabId,
           mimeType,
           new Uint8Array(await blob.arrayBuffer()),
+          threadTitle,
         );
         result = {
           _tag: "Success",

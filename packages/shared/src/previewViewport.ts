@@ -6,6 +6,9 @@ import {
 } from "@t3tools/contracts/preview";
 import type { PreviewAutomationResizeInput } from "@t3tools/contracts/previewAutomation";
 
+/** Added after the last shipped desktop/server schema; older peers reject these ids. */
+const LEGACY_INCOMPATIBLE_PREVIEW_VIEWPORT_PRESET_IDS = new Set<string>(["macbook-air", "uhd-4k"]);
+
 export interface PreviewViewportPreset {
   readonly id: PreviewViewportPresetId;
   readonly label: string;
@@ -160,37 +163,85 @@ export const PREVIEW_VIEWPORT_PRESETS: ReadonlyArray<PreviewViewportPreset> =
     ...PREVIEW_VIEWPORT_PRESET_DEFINITIONS[id],
   }));
 
+const freeformViewport = (width: number, height: number): PreviewViewportSetting => ({
+  _tag: "freeform",
+  width,
+  height,
+});
+
+/** CSS viewports: iPhone 18 Pro, 11-inch iPad, MacBook Air, and 4K. */
+export const PREVIEW_VIEWPORT_DEVICE_PRESETS = [
+  { id: "phone", width: 402, height: 874, setting: freeformViewport(402, 874) },
+  { id: "tablet", width: 820, height: 1180, setting: freeformViewport(820, 1180) },
+  { id: "laptop", width: 1470, height: 956, setting: freeformViewport(1470, 956) },
+  { id: "4k", width: 3840, height: 2160, setting: freeformViewport(3840, 2160) },
+] as const;
+
+export type PreviewViewportDevicePresetId = (typeof PREVIEW_VIEWPORT_DEVICE_PRESETS)[number]["id"];
+
+export const PREVIEW_VIEWPORT_DEVICE_PRESET_IDS: ReadonlyArray<PreviewViewportDevicePresetId> =
+  PREVIEW_VIEWPORT_DEVICE_PRESETS.map((preset) => preset.id);
+
 export const PREVIEW_VIEWPORT_QUICK_SIZES = [
   { id: "fill", setting: FILL_PREVIEW_VIEWPORT },
-  {
-    id: "iphone",
-    setting: resolvePresetViewport("iphone-12-pro"),
-  },
-  {
-    id: "macbook-air",
-    setting: resolvePresetViewport("macbook-air"),
-  },
-  {
-    id: "uhd-4k",
-    setting: resolvePresetViewport("uhd-4k"),
-  },
+  ...PREVIEW_VIEWPORT_DEVICE_PRESETS,
 ] as const;
 
 export type PreviewViewportQuickSizeId = (typeof PREVIEW_VIEWPORT_QUICK_SIZES)[number]["id"];
+
+const viewportMatchesPresetSize = (
+  setting: Exclude<PreviewViewportSetting, { readonly _tag: "fill" }>,
+  preset: { readonly width: number; readonly height: number },
+): boolean =>
+  (setting.width === preset.width && setting.height === preset.height) ||
+  (setting.width === preset.height && setting.height === preset.width);
+
+/** Older servers and desktop shells only accept the preset ids they shipped with. */
+export function previewViewportForLegacyWire(
+  setting: PreviewViewportSetting,
+): PreviewViewportSetting {
+  if (
+    setting._tag === "preset" &&
+    LEGACY_INCOMPATIBLE_PREVIEW_VIEWPORT_PRESET_IDS.has(setting.presetId)
+  ) {
+    return { _tag: "freeform", width: setting.width, height: setting.height };
+  }
+  return setting;
+}
+
+export function previewViewportSelectedPresetId(
+  setting: PreviewViewportSetting,
+): PreviewViewportPresetId | null {
+  if (setting._tag === "fill") return null;
+  if (setting._tag === "preset") {
+    const known = PREVIEW_VIEWPORT_PRESETS.find((preset) => preset.id === setting.presetId);
+    if (known) return known.id;
+  }
+  const matched = PREVIEW_VIEWPORT_PRESETS.find(
+    (preset) =>
+      LEGACY_INCOMPATIBLE_PREVIEW_VIEWPORT_PRESET_IDS.has(preset.id) &&
+      viewportMatchesPresetSize(setting, preset),
+  );
+  return matched?.id ?? null;
+}
 
 export function previewViewportQuickSizeId(
   setting: PreviewViewportSetting,
 ): PreviewViewportQuickSizeId | null {
   if (setting._tag === "fill") return "fill";
-  if (setting._tag !== "preset") return null;
-  const match = PREVIEW_VIEWPORT_QUICK_SIZES.find(
-    (size) => size.setting._tag === "preset" && size.setting.presetId === setting.presetId,
+  const match = PREVIEW_VIEWPORT_DEVICE_PRESETS.find((preset) =>
+    viewportMatchesPresetSize(setting, preset),
   );
   return match?.id ?? null;
 }
 
-function resolvePresetViewport(preset: PreviewViewportPresetId): PreviewViewportSetting {
-  return resolvePreviewViewport({ mode: "preset", preset });
+export function isPreviewViewportDevicePresetId(
+  value: unknown,
+): value is PreviewViewportDevicePresetId {
+  return (
+    typeof value === "string" &&
+    (PREVIEW_VIEWPORT_DEVICE_PRESET_IDS as readonly string[]).includes(value)
+  );
 }
 
 export function resolvePreviewViewport(

@@ -55,13 +55,10 @@ import {
   updatePreviewServerSnapshot,
   useThreadPreviewState,
 } from "~/previewStateStore";
-import {
-  resolveDiscoveredServerUrl,
-  resolveExternalServerUrl,
-} from "~/browser/browserTargetResolver";
+import { resolveDiscoveredServerUrl } from "~/browser/browserTargetResolver";
 import { environmentCatalog } from "~/connection/catalog";
 import { isElectron } from "~/env";
-import { useEnvironmentSupportsServerBrowser } from "~/state/entities";
+import { useEnvironmentSupportsServerBrowser, useThreadShell } from "~/state/entities";
 import {
   useEnvironmentHttpBaseUrl,
   useEnvironmentMachine,
@@ -87,9 +84,9 @@ import { showPreviewPopup } from "./showPreviewPopup";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
-import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
-import { browserResponsiveViewportForToggle, useBrowserDefaults } from "~/browser/browserDefaults";
 import { BrowserDeviceToolbar } from "~/browser/BrowserDeviceToolbar";
+import { browserResponsiveViewportForToggle, useBrowserDefaults } from "~/browser/browserDefaults";
+import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import {
   setBrowserDeviceToolbarOpen,
   useBrowserDeviceToolbarStore,
@@ -97,6 +94,11 @@ import {
 import { lockedViewportAspectRatio } from "~/browser/browserDeviceToolbarState";
 import { BROWSER_DEVICE_TOOLBAR_HEIGHT } from "~/browser/browserViewportLayout";
 import { useBrowserLayoutZoomFactor } from "~/browser/useBrowserLayoutZoomFactor";
+import { composePortraitScreenshotPng } from "~/browser/portraitScreenshot";
+import {
+  resolvePrettyCaptureBackground,
+  usePrettyCaptureStore,
+} from "~/browser/prettyCaptureStore";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { isBrowserSettingsReadError } from "~/browser/openFileInPreview";
 import { PreviewFileNotShown, PreviewUnreachable } from "./PreviewUnreachable";
@@ -229,6 +231,7 @@ export function PreviewView({
     useState<DesktopPreviewAnnotationVoiceConfig | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const previewState = useThreadPreviewState(threadRef);
+  const threadTitle = useThreadShell(threadRef)?.title;
   const recentHistoryEntries = useThreadRecentHistory(
     threadRef,
     BROWSER_HISTORY_MAX_ENTRIES_PER_PROJECT,
@@ -296,6 +299,7 @@ export function PreviewView({
   const layoutZoomFactor = useBrowserLayoutZoomFactor(desktopOverlay?.zoomFactor ?? 1);
   const navStatus = previewNavStatus(snapshot, desktopOverlay);
   const url = navStatus._tag === "Idle" ? "" : navStatus.url;
+  const pageTitle = navStatus._tag === "Idle" ? "" : navStatus.title;
   const loading = desktopOverlay?.loading ?? navStatus._tag === "Loading";
   const canGoBack = desktopOverlay?.canGoBack ?? snapshot?.canGoBack ?? false;
   const canGoForward = desktopOverlay?.canGoForward ?? snapshot?.canGoForward ?? false;
@@ -535,13 +539,6 @@ export function PreviewView({
   const handleForward = () => {
     if (isServerTab) serverSurfaceRef.current?.history(1);
     else if (previewBridge && runtimeTabId) void previewBridge.goForward(runtimeTabId);
-  };
-
-  const handleOpenInBrowser = () => {
-    if (!localApi || !url) return;
-    // A desktop tab's localhost is the environment's; the system browser needs its own route there.
-    const externalUrl = isServerTab ? url : resolveExternalServerUrl(threadRef.environmentId, url);
-    void localApi.shell.openExternal(externalUrl).catch(() => undefined);
   };
 
   const moveTarget = alternatePreviewRuntime(
@@ -840,16 +837,28 @@ export function PreviewView({
       });
       return;
     }
-    void bridge.captureScreenshot(runtimeTabId).then(
-      (artifact) => showSavedCaptureToast(bridge, captureThreadRef, "screenshot", artifact),
-      (error) => {
+    void (async () => {
+      try {
+        const pretty = usePrettyCaptureStore.getState().enabled;
+        if (pretty || bridge.canSaveUserCapture) {
+          const png = await bridge.captureScreenshotPng(runtimeTabId);
+          const image = pretty
+            ? await composePortraitScreenshotPng(png, resolvePrettyCaptureBackground())
+            : png;
+          const artifact = await bridge.saveScreenshot(runtimeTabId, image, threadTitle);
+          showSavedCaptureToast(bridge, captureThreadRef, "screenshot", artifact);
+          return;
+        }
+        const artifact = await bridge.captureScreenshot(runtimeTabId);
+        showSavedCaptureToast(bridge, captureThreadRef, "screenshot", artifact);
+      } catch (error) {
         toastManager.add({
           type: "error",
           title: gt`Unable to capture screenshot`,
           description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
         });
-      },
-    );
+      }
+    })();
   };
 
   const handlePickElement = () => {
@@ -1059,19 +1068,10 @@ export function PreviewView({
   );
 
   const captureBridge = previewBridge;
-  const portraitActions =
+  const prettyCapture =
     captureBridge && tabId && runtimeTabId && !isServerTab
       ? {
-          disabled: !desktopOverlay || isUnreachable || recordingRuntimeTabId !== null,
           capturePage: () => captureBridge.captureScreenshotPng(runtimeTabId),
-          save: async (png: Uint8Array) => {
-            const artifact = await captureBridge.saveScreenshot(runtimeTabId, png);
-            if (artifact.path.length === 0) {
-              toastManager.add({ type: "success", title: gt`Screenshot saved` });
-              return;
-            }
-            showSavedCaptureToast(captureBridge, threadRef, "screenshot", artifact);
-          },
           onError: (error: unknown) => {
             toastManager.add({
               type: "error",
@@ -1099,6 +1099,7 @@ export function PreviewView({
       ) : null}
       <PreviewChromeRow
         url={url}
+        title={pageTitle}
         loading={loading || serverStreamPending}
         canGoBack={canGoBack && !serverInputDisabled}
         canGoForward={canGoForward && !serverInputDisabled}
@@ -1110,17 +1111,9 @@ export function PreviewView({
         onRefresh={handleRefresh}
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
-        onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
         captureDisabled={!desktopOverlay || isUnreachable}
-        portrait={portraitActions}
         recording={recordingRuntimeTabId !== null}
-        onPictureInPicture={
-          tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
-        }
-        pictureInPictureDisabled={
-          showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
-        }
         onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
         pickActive={pickActive}
         pickDisabled={!tabId || isUnreachable}
@@ -1162,14 +1155,25 @@ export function PreviewView({
             </SharedTooltipTrigger>
           ) : null
         }
-        trailingActions={
+        addressActions={
           moreMenuActions ? (
             <PreviewMoreMenu
               enabled={
                 runtimeTabId !== null &&
                 (serverOwnsRendering || (desktopOverlay?.hasWebContents ?? false))
               }
-              actions={moreMenuActions}
+              actions={{
+                ...moreMenuActions,
+                ...(tabId && (isServerTab || previewBridge)
+                  ? {
+                      openMiniPreview: handlePictureInPicture,
+                      miniPreviewDisabled:
+                        showEmptyState ||
+                        isUnreachable ||
+                        (!isServerTab && !desktopOverlay?.hasWebContents),
+                    }
+                  : {}),
+              }}
               {...(moveTarget
                 ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
                 : {})}
@@ -1188,6 +1192,7 @@ export function PreviewView({
               deviceToolbarVisible={deviceToolbarOpen && viewport._tag !== "fill"}
               onToggleDeviceToolbar={handleToggleDeviceToolbar}
               nativePictureInPicture={desktopOverlay?.pictureInPicture ?? false}
+              {...(prettyCapture ? { prettyCapture } : {})}
             />
           ) : null
         }

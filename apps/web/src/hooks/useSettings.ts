@@ -34,6 +34,7 @@ import {
   subscribeToThemePreview,
   themeAllowsSidebarArtwork,
 } from "~/themePalette";
+import { previewViewportForLegacyWire } from "@t3tools/shared/previewViewport";
 import {
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
@@ -186,7 +187,10 @@ function refreshClientSettingsFromOtherTab(): void {
 }
 
 const defaultClientSettingsPersistence = (settings: ClientSettings): Promise<void> =>
-  ensureLocalApi().persistence.setClientSettings(settings);
+  ensureLocalApi().persistence.setClientSettings({
+    ...settings,
+    browserDefaultViewport: previewViewportForLegacyWire(settings.browserDefaultViewport),
+  });
 
 function enqueueClientSettingsPersistence<A>(work: () => Promise<A>): Promise<A> {
   const result = clientSettingsPersistenceQueue.then(work);

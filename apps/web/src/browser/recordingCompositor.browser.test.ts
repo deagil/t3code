@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { portraitCanvasSize } from "./portraitScreenshot";
 import { createRecordingCompositor } from "./recordingCompositor";
 
 const paintSource = (canvas: HTMLCanvasElement, color: string) => {
@@ -51,6 +52,40 @@ describe("recording compositor", () => {
       });
       expect([output.videoWidth, output.videoHeight]).toEqual([320, 180]);
       expect(samplePixel(output, 10, 90)).toEqual([0, 0, 0]);
+    } finally {
+      output.srcObject = null;
+      compositor.dispose();
+      for (const track of sourceStream.getTracks()) track.stop();
+    }
+  });
+
+  it("frames the recording with the pretty background", async () => {
+    const source = document.createElement("canvas");
+    source.width = 320;
+    source.height = 180;
+    paintSource(source, "#f00");
+    const sourceStream = source.captureStream(30);
+    const layout = portraitCanvasSize(320, 180);
+    const compositor = await createRecordingCompositor(
+      sourceStream,
+      {
+        showKeyPresses: false,
+        showMousePresses: false,
+        frameRate: 30,
+        prettyBackground: { kind: "fill", hue: 52 },
+      },
+      () => () => {},
+    );
+    const output = document.createElement("video");
+    output.muted = true;
+    output.srcObject = compositor.stream;
+    try {
+      await output.play();
+      await vi.waitFor(() => {
+        expect([output.videoWidth, output.videoHeight]).toEqual([layout.width, layout.height]);
+        expect(samplePixel(output, layout.padding + 16, layout.padding + 16)).toEqual([255, 0, 0]);
+      });
+      expect(samplePixel(output, 4, 4)).not.toEqual([255, 0, 0]);
     } finally {
       output.srcObject = null;
       compositor.dispose();

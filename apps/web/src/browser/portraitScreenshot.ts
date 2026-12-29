@@ -69,8 +69,11 @@ export function drawPortraitScreenshot(
 ) {
   const layout = portraitCanvasSize(pageWidth, pageHeight);
   const { width, height, padding, border, radius, scale } = layout;
-  ctx.canvas.width = width;
-  ctx.canvas.height = height;
+  // Recording locks the encoded size on the first frame; resizing later would clear the stream canvas.
+  if (ctx.canvas.width !== width || ctx.canvas.height !== height) {
+    ctx.canvas.width = width;
+    ctx.canvas.height = height;
+  }
 
   if (background.kind === "fill") {
     ctx.fillStyle = portraitFillColor(background.hue);
