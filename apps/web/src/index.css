@@ -660,7 +660,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   -webkit-mask-size:
     100% calc(var(--workspace-titlebar-scroll-fade-height) + 1px),
     100% calc(100% - var(--workspace-titlebar-scroll-fade-height)),
-    var(--app-scrollbar-width) 100%;
+    var(--scroll-fade-scrollbar-lane, var(--app-scrollbar-width)) 100%;
   mask-image:
     linear-gradient(
       to bottom,
@@ -678,7 +678,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   mask-size:
     100% calc(var(--workspace-titlebar-scroll-fade-height) + 1px),
     100% calc(100% - var(--workspace-titlebar-scroll-fade-height)),
-    var(--app-scrollbar-width) 100%;
+    var(--scroll-fade-scrollbar-lane, var(--app-scrollbar-width)) 100%;
 }
 
 /* Virtualizers own their native scroll element, so they cannot use ScrollArea's
@@ -2163,20 +2163,21 @@ code {
 }
 
 /* Keep parent scrollbar styles off iframe owners to avoid WebKit resize loops: https://webkit.org/b/324485 */
-:where(:not(iframe))::-webkit-scrollbar {
+/* Chat uses the native overlay bar: any ::-webkit-scrollbar metric turns that into a classic bar that stays painted. */
+:where(:not(iframe)):not(.messages-timeline-scroll)::-webkit-scrollbar {
   width: var(--app-scrollbar-width);
 }
 
-:where(:not(iframe))::-webkit-scrollbar-track {
+:where(:not(iframe)):not(.messages-timeline-scroll)::-webkit-scrollbar-track {
   background: transparent;
 }
 
-:where(:not(iframe))::-webkit-scrollbar-thumb {
+:where(:not(iframe)):not(.messages-timeline-scroll)::-webkit-scrollbar-thumb {
   background: var(--app-scrollbar-thumb);
   border-radius: 3px;
 }
 
-:where(:not(iframe))::-webkit-scrollbar-thumb:hover {
+:where(:not(iframe)):not(.messages-timeline-scroll)::-webkit-scrollbar-thumb:hover {
   background: var(--app-scrollbar-thumb-hover);
 }
 
@@ -3048,6 +3049,12 @@ code {
 
 .messages-timeline-scroll:focus-visible {
   outline: none;
+}
+
+/* Native overlay bars are wider than the app's 6px thumbs, so the titlebar
+   fade's opaque lane has to cover the overlay or it clips the thumb. */
+.messages-timeline-scroll.topbar-scroll-fade {
+  --scroll-fade-scrollbar-lane: 16px;
 }
 
 /* Close sits over the title on hover. Mask the label so the tab outline stays intact. */
