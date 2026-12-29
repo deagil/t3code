@@ -1134,7 +1134,7 @@ function RightPanelTab(
   const tabActivityState = sideChatState ?? subagentsTabState;
   const content = (
     <>
-      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
+      <span className="relative flex size-4 shrink-0 items-center justify-center">
         <SurfaceIcon
           surface={surface}
           previewUrl={props.previewUrl}
@@ -1150,7 +1150,7 @@ function RightPanelTab(
             aria-hidden
           />
         ) : null}
-      </PanelTabCloseButton>
+      </span>
       {audio === "none" || !audioRuntimeTabId ? null : (
         <SharedTooltipTrigger
           render={
@@ -1253,6 +1253,7 @@ function RightPanelTab(
           }
         />
       )}
+      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)} />
     </>
   );
   return (
@@ -1270,7 +1271,7 @@ function RightPanelTab(
       ref={setNodeRef}
       style={{ transform: translation, transition }}
       className={cn(
-        "cursor-pointer group/tab relative isolate flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
+        "cursor-pointer group/tab relative isolate flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-1 pl-1.5 text-xs",
         props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         props.active
           ? "bg-accent text-foreground"
@@ -1749,7 +1750,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       <div
         className={cn(
           "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
-          props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
+          props.mode === "inline" && !props.layoutControls ? "pr-20" : "pr-3",
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
           props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,

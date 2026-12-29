@@ -21,6 +21,7 @@ import {
   DesktopPreviewRecordingSaveInputSchema,
   DesktopPreviewRegisterWebviewInputSchema,
   DesktopPreviewScreenshotArtifactSchema,
+  DesktopPreviewScreenshotSaveInputSchema,
   DesktopPreviewSetAudioMutedInputSchema,
   DesktopPreviewSetShownInputSchema,
   DesktopPreviewSetCaptureDrawnInputSchema,
@@ -524,6 +525,28 @@ export const captureScreenshot = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const captureScreenshotPng = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.PREVIEW_CAPTURE_SCREENSHOT_PNG_CHANNEL,
+  payload: DesktopPreviewTabInputSchema,
+  result: Schema.Union([Schema.Uint8Array, PreviewCaptureFailure]),
+  handler: Effect.fn("desktop.ipc.preview.captureScreenshotPng")(function* ({ tabId }) {
+    const manager = yield* PreviewManager.PreviewManager;
+    return yield* manager
+      .captureScreenshotPng(tabId)
+      .pipe(Effect.catch((error) => Effect.succeed(normalizeCaptureFailure(error, "screenshot"))));
+  }),
+});
+
+const saveScreenshot = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.PREVIEW_SAVE_SCREENSHOT_CHANNEL,
+  payload: DesktopPreviewScreenshotSaveInputSchema,
+  result: DesktopPreviewScreenshotArtifactSchema,
+  handler: Effect.fn("desktop.ipc.preview.saveScreenshot")(function* ({ tabId, data }) {
+    const manager = yield* PreviewManager.PreviewManager;
+    return yield* manager.saveScreenshot(tabId, data);
+  }),
+});
+
 const revealArtifact = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_REVEAL_ARTIFACT_CHANNEL,
   payload: DesktopPreviewArtifactInputSchema,
@@ -601,6 +624,8 @@ export const methods = [
   pickElement,
   cancelPickElement,
   captureScreenshot,
+  captureScreenshotPng,
+  saveScreenshot,
   revealArtifact,
   copyArtifactToClipboard,
   readArtifact,

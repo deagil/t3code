@@ -22,6 +22,7 @@ function Viewport({ width = 1920, height = 1080 }: { width?: number; height?: nu
         aspectRatio={aspectRatio}
         onAspectRatioChange={setAspectRatio}
         onChange={async (next) => setSetting(next)}
+        onClose={() => undefined}
       />
       <output aria-label="Saved viewport">
         {setting.width} × {setting.height}
@@ -56,6 +57,7 @@ it("keeps another client's resize when an untouched field loses focus", async ()
         aspectRatio={null}
         onAspectRatioChange={() => {}}
         onChange={onChange}
+        onClose={() => undefined}
       />
       <button type="button">Leave toolbar</button>
     </>

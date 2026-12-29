@@ -44,6 +44,7 @@ import type {
 } from "@t3tools/contracts/composerContext";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2PromptSuggestion } from "@t3tools/contracts/orchestrationV2";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 import {
   collectAssistantCitations,
   serializeAssistantCitation,
@@ -159,6 +160,7 @@ import {
 } from "../../state/threadRun.ts";
 import { pendingReviewCommentsAtom, takeReviewComments } from "../../state/reviewComments.ts";
 import { environmentThreadDetails, sendMessage } from "../../state/threads.ts";
+import { sendNitroComposerAsNewThread } from "./sendComposerAsNewThread.ts";
 import {
   ComposerEditor,
   type ComposerEditorHandle,
@@ -325,12 +327,16 @@ function SendButton(props: {
   readonly enabled: boolean;
   readonly busy?: boolean;
   readonly onSend: (followUp?: ActiveTurnComposerAction) => void;
+  readonly onSendAsNewThread?: () => void;
 }) {
   const m = useMessages();
   const { presentation } = props;
   const actions = [presentation.action, presentation.alternate].filter(
     (action): action is ActiveTurnComposerAction => action !== null,
   );
+  const followUpMenu = props.enabled && props.busy !== true && presentation.alternate !== null;
+  const canStartNewThread =
+    props.onSendAsNewThread !== undefined && props.enabled && props.busy !== true;
   return (
     <RoundButton
       icon={presentation.icon}
@@ -341,17 +347,35 @@ function SendButton(props: {
       enabled={props.enabled}
       busy={props.busy}
       menu={
-        props.enabled && props.busy !== true && presentation.alternate !== null ? (
+        followUpMenu || canStartNewThread ? (
           <MenuOverlay
             accessibilityTitle={m(msg("Choose how to send this message"))}
-            items={actions.map((action) => ({
-              id: action,
-              title: m(FOLLOW_UP_ACTION_LABEL[action]),
-              subtitle: m(FOLLOW_UP_ACTION_SUBTITLE[action]),
-              group: "",
-              on: action === presentation.action,
-            }))}
-            onSelect={(id) => props.onSend(id as ActiveTurnComposerAction)}
+            items={[
+              ...(followUpMenu
+                ? actions.map((action) => ({
+                    id: action,
+                    title: m(FOLLOW_UP_ACTION_LABEL[action]),
+                    subtitle: m(FOLLOW_UP_ACTION_SUBTITLE[action]),
+                    group: "",
+                    on: action === presentation.action,
+                  }))
+                : []),
+              ...(canStartNewThread
+                ? [
+                    {
+                      id: "new-thread",
+                      title: m(msg("Start new thread")),
+                      subtitle: m(msg("Send this draft in a new thread and stay here")),
+                      group: "",
+                      on: false,
+                    },
+                  ]
+                : []),
+            ]}
+            onSelect={(id) => {
+              if (id === "new-thread") props.onSendAsNewThread?.();
+              else props.onSend(id as ActiveTurnComposerAction);
+            }}
             onPress={() => props.onSend()}
           />
         ) : null
@@ -1497,6 +1521,86 @@ export const Composer = memo(function Composer(props: {
     }
     settle(failure, failure !== null ? reviewComments.restore : undefined);
   };
+  const sendAsNewThread = async () => {
+    if (
+      props.run === undefined ||
+      props.onSend !== undefined ||
+      queuedEdit !== null ||
+      !canSend ||
+      sendInFlightRef.current ||
+      !attachmentsCurrent()
+    ) {
+      return;
+    }
+    if (props.run.approvals.length > 0 || props.run.userInput !== null) {
+      void showAlert(
+        m(msg("Finish the current request first")),
+        m(msg("Start a new thread from the composer after this thread is waiting on you.")),
+      );
+      return;
+    }
+    const thread = appAtomRegistry.get(environmentThreadDetails.threadAtom(props.threadRef));
+    if (thread === null || picks.projectId === null || picks.selection === null) return;
+    const sending = attachments;
+    const typed = draftRef.current;
+    const text = trimMessageText(typed);
+    const records = composerDraftContext(draftKey, text);
+    const sendingReviewCommentIds = new Set(
+      appAtomRegistry
+        .get(pendingReviewCommentsAtom(props.threadRef))
+        .map((comment) => comment.record.contextId),
+    );
+    sendInFlightRef.current = true;
+    setSendInFlight(true);
+    let started = false;
+    try {
+      setError(null);
+      let references: ReadonlyArray<ChatAttachment> = [];
+      if (sending.length > 0) {
+        setUploading(true);
+        const uploaded = await uploadAttachmentsForSend(environmentId, sending);
+        setUploading(false);
+        if (uploaded._tag === "Failed") {
+          setError(uploaded.message);
+          return;
+        }
+        references = uploaded.references;
+      }
+      const reviewComments = takeReviewComments(
+        props.threadRef,
+        text,
+        sendingReviewCommentIds,
+        records.length,
+      );
+      const mergedRecords = [...records, ...(reviewComments.context?.records ?? [])];
+      started = await sendNitroComposerAsNewThread({
+        source: props.threadRef,
+        projectId: picks.projectId,
+        branch: thread.projection.thread.branch ?? null,
+        worktreePath: thread.projection.thread.worktreePath ?? null,
+        text: restoreAttachmentOnlyBootstrapPrompt(reviewComments.text, references.length > 0),
+        attachments: references,
+        ...(mergedRecords.length > 0 ? { context: { version: 1, records: mergedRecords } } : {}),
+        modelSelection: picks.selection,
+        runtimeMode: picks.runtimeMode,
+        interactionMode:
+          thread.projection.thread.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+      });
+      if (started) {
+        reviewComments.commit();
+        clearDraft();
+        takeDraftAttachments(draftKey, environmentId, sending);
+        discardAttachmentFiles(sending);
+        void flushComposerDrafts();
+      } else {
+        reviewComments.restore();
+      }
+    } finally {
+      sendInFlightRef.current = false;
+      setSendInFlight(false);
+    }
+  };
+
   const send = async (followUp?: ActiveTurnComposerAction) => {
     if (!canSend || sendInFlightRef.current || !attachmentsCurrent()) return;
     const sending = attachments;
@@ -1829,6 +1933,9 @@ export const Composer = memo(function Composer(props: {
           enabled={canSendDictation}
           busy={dictation.sendQueued}
           onSend={sendDictation}
+          {...(props.run !== undefined && props.onSend === undefined
+            ? { onSendAsNewThread: () => void sendAsNewThread() }
+            : {})}
         />
       ) : showStop ? (
         <RoundButton
@@ -1857,6 +1964,9 @@ export const Composer = memo(function Composer(props: {
           enabled={canSend}
           busy={dictation.sendQueued || sendInFlight}
           onSend={(followUp) => void send(followUp)}
+          {...(props.run !== undefined && props.onSend === undefined
+            ? { onSendAsNewThread: () => void sendAsNewThread() }
+            : {})}
         />
       )}
     </>
@@ -2131,6 +2241,11 @@ export const Composer = memo(function Composer(props: {
                       ? presentation.alternate
                       : undefined,
                   )
+                }
+                onSubmitNewThread={
+                  props.run !== undefined && props.onSend === undefined
+                    ? () => void sendAsNewThread()
+                    : undefined
                 }
                 onPasteImages={(fileURLs, loading, providerFailed) => {
                   if (

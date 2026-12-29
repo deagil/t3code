@@ -20,6 +20,8 @@ export function ComposerEditor({
   singleLineCentered: _singleLineCentered,
   placeholderHint: _placeholderHint,
   enterBehavior: _enterBehavior,
+  onSubmit: _onSubmit,
+  onSubmitNewThread: _onSubmitNewThread,
   readResetGeneration: _readResetGeneration,
   readOnly = false,
   onContentSizeChange,

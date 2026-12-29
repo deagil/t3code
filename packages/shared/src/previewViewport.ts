@@ -1,4 +1,5 @@
 import {
+  FILL_PREVIEW_VIEWPORT,
   type PreviewViewportPresetId,
   type PreviewViewportSetting,
   PREVIEW_VIEWPORT_PRESET_IDS,
@@ -137,6 +138,20 @@ const PREVIEW_VIEWPORT_PRESET_DEFINITIONS = {
     width: 1280,
     height: 800,
   },
+  "macbook-air": {
+    label: "MacBook Air",
+    category: "Desktop",
+    detail: "1470 × 956",
+    width: 1470,
+    height: 956,
+  },
+  "uhd-4k": {
+    label: "4K",
+    category: "Desktop",
+    detail: "3840 × 2160",
+    width: 3840,
+    height: 2160,
+  },
 } as const satisfies Record<PreviewViewportPresetId, PreviewViewportPresetDefinition>;
 
 export const PREVIEW_VIEWPORT_PRESETS: ReadonlyArray<PreviewViewportPreset> =
@@ -144,6 +159,39 @@ export const PREVIEW_VIEWPORT_PRESETS: ReadonlyArray<PreviewViewportPreset> =
     id,
     ...PREVIEW_VIEWPORT_PRESET_DEFINITIONS[id],
   }));
+
+export const PREVIEW_VIEWPORT_QUICK_SIZES = [
+  { id: "fill", setting: FILL_PREVIEW_VIEWPORT },
+  {
+    id: "iphone",
+    setting: resolvePresetViewport("iphone-12-pro"),
+  },
+  {
+    id: "macbook-air",
+    setting: resolvePresetViewport("macbook-air"),
+  },
+  {
+    id: "uhd-4k",
+    setting: resolvePresetViewport("uhd-4k"),
+  },
+] as const;
+
+export type PreviewViewportQuickSizeId = (typeof PREVIEW_VIEWPORT_QUICK_SIZES)[number]["id"];
+
+export function previewViewportQuickSizeId(
+  setting: PreviewViewportSetting,
+): PreviewViewportQuickSizeId | null {
+  if (setting._tag === "fill") return "fill";
+  if (setting._tag !== "preset") return null;
+  const match = PREVIEW_VIEWPORT_QUICK_SIZES.find(
+    (size) => size.setting._tag === "preset" && size.setting.presetId === setting.presetId,
+  );
+  return match?.id ?? null;
+}
+
+function resolvePresetViewport(preset: PreviewViewportPresetId): PreviewViewportSetting {
+  return resolvePreviewViewport({ mode: "preset", preset });
+}
 
 export function resolvePreviewViewport(
   input: PreviewAutomationResizeInput,

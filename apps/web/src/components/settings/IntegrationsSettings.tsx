@@ -388,7 +388,7 @@ function BrowserViewportSetting({ disabled }: { readonly disabled: boolean }) {
     <SettingsRow
       {...searchableSetting("browser-default-viewport")}
       devicePreference
-      description={gt`Tab size for you and agents. Fill fits the panel; other sizes show the device toolbar.`}
+      description={gt`Tab size for you and agents. Fill fits the panel; other sizes render at a fixed viewport.`}
       resetAction={
         !disabled && viewport._tag !== DEFAULT_BROWSER_VIEWPORT._tag ? (
           <SettingResetButton

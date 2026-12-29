@@ -80,7 +80,10 @@ import {
   isFileBackedComposerAttachment,
 } from "../lib/composerImages";
 import { retainComposerAttachmentFileForPreview } from "../lib/composerAttachmentPreviewRetention";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { scopedThreadKey } from "../lib/scopedEntities";
+import { sendMobileComposerAsNewThread } from "../features/threads/sendComposerAsNewThread";
+import { useOpenLinkedThread } from "../features/threads/useOpenLinkedThread";
 import {
   acknowledgedThreadMessagesAtom,
   pruneCaughtUpAcknowledgedThreadMessages,
@@ -310,6 +313,7 @@ export function useThreadComposerState(input: {
   const [isSavingQueuedEdit, setIsSavingQueuedEdit] = useState(false);
   const savingQueuedEditRef = useRef(false);
   const startingSideChatRef = useRef(false);
+  const openLinkedThread = useOpenLinkedThread();
 
   const selectedThreadKey = selectedThreadShell
     ? scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id)
@@ -694,6 +698,102 @@ export function useThreadComposerState(input: {
       });
     }
     scheduleUnusedComposerAttachmentCleanup(draft.attachments);
+  };
+
+  const onSendAsNewThread = async () => {
+    if (
+      selectedThreadShell &&
+      selectedEnvironmentRuntime?.connectionState === "connected" &&
+      !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope)
+    )
+      return false;
+    if (!selectedThreadShell || selectedThreadCreation !== null) return false;
+    const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
+    if (getQueuedRunEdit(threadKey) !== null) {
+      Dialog.alert(
+        resolve(msg("Finish this queued edit first")),
+        resolve(msg("Start a new thread from the composer after you save or cancel the edit.")),
+      );
+      return false;
+    }
+    if (input.workspaceMissing) return false;
+    if (startingSideChatRef.current) return false;
+    const draft = getComposerDraftSnapshot(threadKey);
+    if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return false;
+    const thread = selectedThreadShell;
+    const text = trimMessageText(draft.text);
+    const attachments = draft.attachments;
+    if (text.length === 0 && attachments.length === 0 && draft.context === undefined) return false;
+    const serverConfig = selectedEnvironmentRuntime?.serverConfig;
+    const modelSelection =
+      draft.modelSelection ?? resolveThreadModelSelection(serverConfig, thread);
+    if (
+      selectedEnvironmentRuntime?.connectionState === "connected" &&
+      isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId)
+    ) {
+      const { title, detail } = describeUnavailableModelSelection(
+        serverConfig,
+        modelSelection,
+        thread.projectId,
+        resolve,
+      );
+      Dialog.alert(title, detail);
+      return false;
+    }
+    const fileHolds = attachments
+      .filter(isFileBackedComposerAttachment)
+      .map(retainComposerAttachmentFileForPreview);
+    clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
+    try {
+      const prepared = await Effect.runPromise(
+        prepareTurnAttachments({
+          environmentId: thread.environmentId,
+          attachments,
+          supportsImageUploads: true,
+          uploadAttachment: (attachment) =>
+            uploadComposerAttachmentShared(thread.environmentId, attachment),
+        }),
+      );
+      if (prepared.status !== "ready") {
+        await mergeComposerDraftContent(threadKey, {
+          text: draft.text,
+          context: draft.context,
+          attachments: [],
+        }).catch(() => undefined);
+        appendComposerDraftAttachments(threadKey, attachments, { restore: true });
+        return false;
+      }
+      const started = await sendMobileComposerAsNewThread({
+        m: resolve,
+        source: scopeThreadRef(thread.environmentId, thread.id),
+        projectId: thread.projectId,
+        branch: thread.branch,
+        worktreePath: thread.worktreePath,
+        ...serializeComposerMessageForServer(
+          restoreAttachmentOnlyBootstrapPrompt(text, prepared.attachments.length > 0),
+          uploadedComposerContext(draft.context, attachments, prepared.attachments),
+        ),
+        attachments: prepared.attachments,
+        modelSelection,
+        runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
+        interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+        openThread: (threadId) =>
+          openLinkedThread({ environmentId: thread.environmentId, threadId }),
+      });
+      if (started) {
+        scheduleUnusedComposerAttachmentCleanup(attachments);
+        return true;
+      }
+      await mergeComposerDraftContent(threadKey, {
+        text: draft.text,
+        context: draft.context,
+        attachments: [],
+      }).catch(() => undefined);
+      appendComposerDraftAttachments(threadKey, attachments, { restore: true });
+      return false;
+    } finally {
+      for (const release of fileHolds) release();
+    }
   };
 
   const onSendMessage = async (
@@ -1203,6 +1303,7 @@ export function useThreadComposerState(input: {
     onNativePasteText,
     onRemoveDraftImage,
     onSendMessage,
+    onSendAsNewThread,
     onSendCommand,
     sideChatUnavailableReason,
   };

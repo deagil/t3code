@@ -1772,6 +1772,7 @@ function ThreadRouteContent(
         missingWorkspace={missingWorkspace}
         onResumeQueue={composer.canResume && missingWorkspace === null ? handleResumeQueue : null}
         onSendMessage={composer.onSendMessage}
+        onSendAsNewThread={composer.onSendAsNewThread}
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
         onReconnectEnvironment={handleReconnectEnvironment}

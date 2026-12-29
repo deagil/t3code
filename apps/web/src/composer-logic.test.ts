@@ -77,6 +77,22 @@ describe("composerSubmissionIntentForKey", () => {
     ).toBe(expected);
   });
 
+  it("starts a new thread from the composer on Alt+Enter", () => {
+    expect(
+      composerSubmissionIntentForKey({
+        ...input,
+        event: { ...enter, altKey: true },
+      }),
+    ).toBe("newFromContext");
+    expect(
+      composerSubmissionIntentForKey({
+        ...input,
+        isDraftThread: true,
+        event: { ...enter, altKey: true },
+      }),
+    ).toBeNull();
+  });
+
   it("lets only a key of its own always send and go to the next thread", () => {
     const keybindings = mergeWithDefaultKeybindings(
       compileResolvedKeybindingsConfig([

@@ -515,6 +515,7 @@ export interface ChatComposerHandle {
   };
   validateProviderInput: (providerInput: string) => boolean;
   setMultipleModelSelections: (selections: ReadonlyArray<ModelSelection>) => void;
+  submitAsNewThread: () => void;
 }
 
 export interface ChatComposerProps {
@@ -3233,6 +3234,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     event.preventDefault();
     const running = phase === "running" || phase === "connecting";
     const alternateModifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+    const startNewThread =
+      event.altKey && !event.metaKey && !event.ctrlKey && routeKind !== "draft";
     submitComposer(
       event,
       resolveComposerDispatchMode({
@@ -3241,7 +3244,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         activeTurnDefault: followUpBehavior,
         canSteer,
       }),
-      running && alternateModifier ? "alternate" : undefined,
+      startNewThread ? "newFromContext" : running && alternateModifier ? "alternate" : undefined,
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
@@ -4896,6 +4899,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         selectedProviderModels,
       }),
       setMultipleModelSelections,
+      submitAsNewThread: () => {
+        submitComposerRef.current(undefined, "newFromContext");
+      },
       validateProviderInput: (providerInput: string) => {
         const validationMessage = getComposerSubmissionValidationMessage(
           {
@@ -5578,6 +5584,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canResume={showResumeAction}
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
+                    canStartNewThreadFromComposer={
+                      routeKind !== "draft" &&
+                      !isEditingQueuedMessage &&
+                      pendingApprovals.length === 0 &&
+                      pendingUserInputs.length === 0
+                    }
                     onSubmitMessage={handleSubmitMessageStable}
                     onResume={onResume}
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}

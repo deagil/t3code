@@ -1269,6 +1269,50 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       all: revert;
     }
   }
+
+  .portrait-hue-slider {
+    appearance: none;
+    height: 1.5rem;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .portrait-hue-slider:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+
+  .portrait-hue-slider::-webkit-slider-runnable-track {
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--portrait-hue-track);
+  }
+
+  .portrait-hue-slider::-moz-range-track {
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--portrait-hue-track);
+  }
+
+  .portrait-hue-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-top: -0.1875rem;
+    border: 2px solid white;
+    border-radius: 9999px;
+    background: white;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 28%);
+  }
+
+  .portrait-hue-slider::-moz-range-thumb {
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 2px solid white;
+    border-radius: 9999px;
+    background: white;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 28%);
+  }
 }
 
 /* Safe-area inset utilities for surfaces that opt into edge-to-edge rendering.

@@ -1022,6 +1022,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const resolveArtifactPath = (artifactPath: string) =>
     attempt({ operation: "resolveArtifactPath", artifactPath }, () => {
       const resolvedPath = path.resolve(artifactPath);
+      for (const saved of savedArtifacts.values()) {
+        if (saved.path === resolvedPath) return resolvedPath;
+      }
       const relativePath = path.relative(resolvedArtifactDirectory, resolvedPath);
       if (
         relativePath.length === 0 ||
@@ -2884,6 +2887,79 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     };
   });
 
+  const captureScreenshotPng = Effect.fn("PreviewManager.captureScreenshotPng")(function* (
+    tabId: string,
+  ) {
+    const wc = yield* requireWebContents(tabId);
+    const image = yield* captureStillImage(
+      {
+        operation: "captureScreenshotPng.capturePage",
+        tabId,
+        webContentsId: wc.id,
+      },
+      tabId,
+      wc,
+    );
+    return flattenOntoWhite(image).toPNG();
+  });
+
+  const saveScreenshot = Effect.fn("PreviewManager.saveScreenshot")(function* (
+    tabId: string,
+    data: Uint8Array,
+  ) {
+    if (
+      data.byteLength < 8 ||
+      data.byteLength > PROVIDER_SEND_TURN_MAX_FILE_BYTES ||
+      data[0] !== 0x89 ||
+      data[1] !== 0x50 ||
+      data[2] !== 0x4e ||
+      data[3] !== 0x47
+    ) {
+      return yield* new PreviewOperationError({
+        operation: "saveScreenshot.png",
+        tabId,
+        cause: new Error("Portrait screenshots must be PNG images."),
+      });
+    }
+    const wc = yield* requireWebContents(tabId);
+    const [createdAt, millis] = yield* Effect.all([currentIso, currentMillis]);
+    const uuid = yield* random.uuidV4();
+    const id = `browser-portrait-${artifactSiteSlug(wc.getURL())}-${millis.toString(36)}-${uuid.slice(0, 8)}`;
+    const desktopDirectory = app.getPath("desktop");
+    const stem = `Portrait ${artifactSiteSlug(wc.getURL()) || "screenshot"}`;
+    let artifactPath = path.join(desktopDirectory, `${stem}.png`);
+    for (let attempt = 1; attempt < 100; attempt += 1) {
+      const taken = yield* fileSystem.exists(artifactPath).pipe(
+        Effect.mapError(
+          (cause) =>
+            new PreviewOperationError({
+              operation: "saveScreenshot.writeFile",
+              tabId,
+              webContentsId: wc.id,
+              artifactPath,
+              cause,
+            }),
+        ),
+      );
+      if (!taken) break;
+      artifactPath = path.join(desktopDirectory, `${stem} (${attempt}).png`);
+    }
+    yield* writeSavedArtifact(id, data, {
+      operation: "saveScreenshot.writeFile",
+      tabId,
+      webContentsId: wc.id,
+      artifactPath,
+    });
+    return {
+      id,
+      tabId,
+      path: artifactPath,
+      mimeType: "image/png" as const,
+      sizeBytes: data.byteLength,
+      createdAt,
+    };
+  });
+
   const captureStillImage = Effect.fn("PreviewManager.captureStillImage")(function* (
     errorContext: PreviewOperationContext,
     tabId: string,
@@ -3940,6 +4016,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   return {
     cancelPickElement,
     captureScreenshot,
+    captureScreenshotPng,
+    saveScreenshot,
     closeTab,
     copyArtifactToClipboard,
     createTab,
@@ -4234,6 +4312,13 @@ export class PreviewManager extends Context.Service<
     readonly captureScreenshot: (
       tabId: string,
     ) => Effect.Effect<DesktopPreviewScreenshotArtifact, PreviewManagerError>;
+    readonly captureScreenshotPng: (
+      tabId: string,
+    ) => Effect.Effect<Uint8Array, PreviewManagerError>;
+    readonly saveScreenshot: (
+      tabId: string,
+      data: Uint8Array,
+    ) => Effect.Effect<DesktopPreviewScreenshotArtifact, PreviewManagerError>;
     readonly revealArtifact: (path: string) => Effect.Effect<void, PreviewManagerError>;
     readonly copyArtifactToClipboard: (path: string) => Effect.Effect<void, PreviewManagerError>;
     readonly readArtifact: (
@@ -4404,6 +4489,8 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     updateAnnotationVoice: operations.updateAnnotationVoice,
     cancelPickElement: operations.cancelPickElement,
     captureScreenshot: operations.captureScreenshot,
+    captureScreenshotPng: operations.captureScreenshotPng,
+    saveScreenshot: operations.saveScreenshot,
     revealArtifact: operations.revealArtifact,
     copyArtifactToClipboard: operations.copyArtifactToClipboard,
     readArtifact: operations.readArtifact,

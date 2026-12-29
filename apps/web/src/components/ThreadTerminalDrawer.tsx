@@ -1727,25 +1727,24 @@ function TerminalSidebarGroup({
                   : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
               )}
             >
-              {canOperateTerminal ? (
-                <PanelTabCloseButton
-                  label={closeTerminalLabel}
-                  onClick={() => onCloseTerminal(terminalId)}
-                  tooltip={closeTerminalLabel}
-                >
-                  <TerminalSquare className="size-3 shrink-0" />
-                </PanelTabCloseButton>
-              ) : (
-                <TerminalSquare className="size-3 shrink-0" />
-              )}
+              <TerminalSquare className="size-3 shrink-0" />
               <button
                 type="button"
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 self-stretch pr-2 text-left"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 self-stretch text-left"
                 aria-pressed={isActive}
                 onClick={() => onActiveTerminalChange(terminalId)}
               >
                 <span className="truncate">{terminalLabel}</span>
               </button>
+              {canOperateTerminal ? (
+                <span className="mr-1 flex shrink-0">
+                  <PanelTabCloseButton
+                    label={closeTerminalLabel}
+                    onClick={() => onCloseTerminal(terminalId)}
+                    tooltip={closeTerminalLabel}
+                  />
+                </span>
+              ) : null}
             </div>
           );
         })}

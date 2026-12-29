@@ -104,4 +104,6 @@ export interface ComposerEditorProps {
   readonly alternateSubmitTitle?: string;
   /** Command chords (Ctrl on Android) reverse the configured follow-up behavior. */
   readonly onSubmit?: (alternate: boolean) => void;
+  /** Option/Alt+Return sends the draft as a new thread. */
+  readonly onSubmitNewThread?: () => void;
 }

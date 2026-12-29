@@ -585,6 +585,10 @@ function OpenCommandPaletteDialog(props: {
   const desktopLocalBootstraps = useDesktopLocalBootstraps();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
+  const composerHandleRef = useComposerHandleContext();
+  const submitAsNewThread = useStableCallback(() => {
+    composerHandleRef?.current?.submitAsNewThread();
+  });
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
@@ -1645,6 +1649,19 @@ function OpenCommandPaletteDialog(props: {
           });
         },
       });
+      if (activeThread && paletteRouteTarget?.kind === "server") {
+        actionItems.push({
+          kind: "action",
+          value: "action:send-as-new-thread",
+          searchTerms: ["new thread", "from composer", "context", "send as new", "start from this"],
+          title: gt`Start new thread from this composer`,
+          icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
+          shortcutCommand: "composer.sendAsNewThread",
+          run: async () => {
+            submitAsNewThread();
+          },
+        });
+      }
     }
 
     actionItems.push({

@@ -31,6 +31,10 @@ import {
   resolveHiddenBrowserViewportSize,
 } from "./browserViewportLayout";
 import { BrowserDeviceToolbar } from "./BrowserDeviceToolbar";
+import {
+  setBrowserDeviceToolbarOpen,
+  useBrowserDeviceToolbarStore,
+} from "./browserDeviceToolbarStore";
 import { lockedViewportAspectRatio } from "./browserDeviceToolbarState";
 import { BrowserViewportResizeHandles } from "./BrowserViewportResizeHandles";
 import { acquireDesktopTab, type AcquiredDesktopTab, withDesktopTab } from "./desktopTabLifetime";
@@ -295,7 +299,11 @@ export function HostedBrowserWebview(props: {
   // Build from primitives on each side of the resize hook to keep both objects cached.
   const containerSize =
     active && lastRect ? lastRect : { width: hiddenWidth, height: hiddenHeight };
-  const deviceToolbarVisible = active && viewport._tag !== "fill" && !presentation.fitSourceContent;
+  const deviceToolbarOpen = useBrowserDeviceToolbarStore(
+    (state) => state.openByTabId[runtimeTabId] === true,
+  );
+  const deviceToolbarVisible =
+    active && deviceToolbarOpen && viewport._tag !== "fill" && !presentation.fitSourceContent;
   const {
     activeDrag,
     commitViewportChange,
@@ -448,6 +456,7 @@ export function HostedBrowserWebview(props: {
             aspectRatio={lockedAspectRatio}
             onAspectRatioChange={setAspectRatio}
             onChange={commitViewportChange}
+            onClose={() => setBrowserDeviceToolbarOpen(runtimeTabId, false)}
           />
         ) : null}
         <div

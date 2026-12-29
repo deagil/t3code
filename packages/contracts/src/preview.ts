@@ -86,6 +86,8 @@ export const PREVIEW_VIEWPORT_PRESET_IDS = [
   "samsung-galaxy-a51-71",
   "nest-hub",
   "nest-hub-max",
+  "macbook-air",
+  "uhd-4k",
 ] as const;
 
 export const PreviewViewportPresetId = Schema.Literals(PREVIEW_VIEWPORT_PRESET_IDS);

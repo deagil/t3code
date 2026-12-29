@@ -190,6 +190,9 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
     editor.submitListener = { alternate ->
       onComposerSubmit(mapOf("alternate" to alternate))
     }
+    editor.submitNewThreadListener = {
+      onComposerSubmit(mapOf("newThread" to true, "alternate" to false))
+    }
     editor.setOnFocusChangeListener { _, hasFocus ->
       if (hasFocus) {
         onComposerFocus(emptyMap<String, Any>())
@@ -674,6 +677,7 @@ internal class SelectionAwareEditText(
   var pasteContextListener: ((Map<String, String>) -> Unit)? = null
   var pasteTextListener: ((String, Int, Int) -> Unit)? = null
   var submitListener: ((Boolean) -> Unit)? = null
+  var submitNewThreadListener: (() -> Unit)? = null
   var submitEnabled = false
   var returnSends = true
   var textPasteThresholdBytes = 0
@@ -790,6 +794,17 @@ internal class SelectionAwareEditText(
   private fun canSubmit(): Boolean =
     submitEnabled && submitListener != null && !readOnly && isEnabled
 
+  private fun canSubmitNewThread(): Boolean =
+    submitEnabled && submitNewThreadListener != null && !readOnly && isEnabled
+
+  private fun returnStartsNewThread(keyCode: Int, event: KeyEvent): Boolean {
+    val isReturn = keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+    return isReturn &&
+      canSubmitNewThread() &&
+      isFromPhysicalKeyboard(event) &&
+      event.hasModifiers(KeyEvent.META_ALT_ON)
+  }
+
   // IMEs can send Return from device 0 without FLAG_SOFT_KEYBOARD, so only a real alphabetic keyboard counts.
   private fun isFromPhysicalKeyboard(event: KeyEvent): Boolean {
     val device = event.device
@@ -800,6 +815,10 @@ internal class SelectionAwareEditText(
   }
 
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    if (returnStartsNewThread(keyCode, event)) {
+      if (event.repeatCount == 0) submitNewThreadListener?.invoke()
+      return true
+    }
     val alternate = returnSubmission(keyCode, event)
     if (alternate != null) {
       // A held Return repeats; send once and swallow the repeats instead of typing newlines.

@@ -1102,6 +1102,11 @@ export const DesktopPreviewRecordingSaveInputSchema = Schema.Struct({
   data: Schema.Uint8Array,
 });
 
+export const DesktopPreviewScreenshotSaveInputSchema = Schema.Struct({
+  tabId: DesktopPreviewTabIdSchema,
+  data: Schema.Uint8Array,
+});
+
 export const DesktopMediaReadSchema = Schema.Struct({
   status: Schema.Number,
   mimeType: Schema.String,
@@ -1479,6 +1484,8 @@ export interface DesktopPreviewBridge {
   captureScreenshot: (
     tabId: string,
   ) => Promise<DesktopPreviewScreenshotArtifact | PreviewCaptureFailureEncoded>;
+  captureScreenshotPng: (tabId: string) => Promise<Uint8Array | PreviewCaptureFailureEncoded>;
+  saveScreenshot: (tabId: string, data: Uint8Array) => Promise<DesktopPreviewScreenshotArtifact>;
   revealArtifact: (path: string) => Promise<void>;
   copyArtifactToClipboard: (path: string) => Promise<void>;
   /** Reads a capture this app saved, by its artifact id; rejects files over `maxBytes`. */

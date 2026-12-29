@@ -148,6 +148,7 @@ function EnvironmentModels({
   return (
     <>
       <ModelComparison
+        environmentId={environmentId}
         entries={entries}
         benchmarks={query.data.benchmarks}
         problem={query.data.problem}
@@ -159,11 +160,13 @@ function EnvironmentModels({
 }
 
 function ModelComparison({
+  environmentId,
   entries,
   benchmarks,
   problem,
   target,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly entries: ReadonlyArray<ProviderInstanceEntry>;
   readonly benchmarks: ReadonlyArray<ModelBenchmark>;
   readonly problem: ModelBenchmarks["problem"];
@@ -233,6 +236,7 @@ function ModelComparison({
     <>
       {problemNotice}
       <ModelsOverview
+        environmentId={environmentId}
         models={models}
         standouts={standouts}
         frame={frame}

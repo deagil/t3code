@@ -129,6 +129,7 @@ private final class ComposerTextView: UITextView {
   var onPasteText: ((String, NSRange) -> Void)?
   var clipboardFragment = ""
   var onSubmit: ((Bool) -> Void)?
+  var onSubmitNewThread: (() -> Void)?
   var isReadOnly = false
   var textPasteThresholdBytes = 0
   var maxInputChars = Int.max
@@ -161,6 +162,15 @@ private final class ComposerTextView: UITextView {
       submitAlternate.wantsPriorityOverSystemBehavior = true
       commands.append(submitAlternate)
 
+      let submitNewThread = UIKeyCommand(
+        input: "\r",
+        modifierFlags: .alternate,
+        action: #selector(submitMessageNewThread(_:))
+      )
+      submitNewThread.discoverabilityTitle = "Start New Thread"
+      submitNewThread.wantsPriorityOverSystemBehavior = true
+      commands.append(submitNewThread)
+
       let newline = UIKeyCommand(
         input: "\r",
         modifierFlags: .shift,
@@ -187,6 +197,15 @@ private final class ComposerTextView: UITextView {
       submitAlternate.discoverabilityTitle = alternateSubmitTitle
       submitAlternate.wantsPriorityOverSystemBehavior = true
       commands.append(submitAlternate)
+
+      let submitNewThread = UIKeyCommand(
+        input: "\r",
+        modifierFlags: .alternate,
+        action: #selector(submitMessageNewThread(_:))
+      )
+      submitNewThread.discoverabilityTitle = "Start New Thread"
+      submitNewThread.wantsPriorityOverSystemBehavior = true
+      commands.append(submitNewThread)
     }
     if textPasteThresholdBytes > 0 {
       let pasteAsText = UIKeyCommand(
@@ -211,6 +230,11 @@ private final class ComposerTextView: UITextView {
     onSubmit?(true)
   }
 
+  @objc private func submitMessageNewThread(_ sender: UIKeyCommand) {
+    guard !isReadOnly, markedTextRange == nil else { return }
+    onSubmitNewThread?()
+  }
+
   @objc private func insertNewline(_ sender: UIKeyCommand) {
     guard !isReadOnly, markedTextRange == nil else { return }
     insertText("\n")
@@ -226,7 +250,9 @@ private final class ComposerTextView: UITextView {
   }
 
   override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-    if action == #selector(submitMessage(_:)) || action == #selector(insertNewline(_:)) {
+    if action == #selector(submitMessage(_:)) || action == #selector(submitMessageAlternate(_:))
+      || action == #selector(submitMessageNewThread(_:)) || action == #selector(insertNewline(_:))
+    {
       return isEditable && !isReadOnly && markedTextRange == nil
     }
     if isReadOnly && Self.readOnlyActions.contains(NSStringFromSelector(action)) {
@@ -746,6 +772,9 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     }
     textView.onSubmit = { [weak self] alternate in
       self?.onComposerSubmit(["alternate": alternate])
+    }
+    textView.onSubmitNewThread = { [weak self] in
+      self?.onComposerSubmit(["newThread": true, "alternate": false])
     }
     let contextTap = UITapGestureRecognizer(target: self, action: #selector(openContext(_:)))
     contextTap.cancelsTouchesInView = false

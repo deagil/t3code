@@ -29,6 +29,8 @@ const APPEARANCES = [
   { id: "dark", title: msg({ context: "appearance option" })`Dark` },
 ] as const;
 
+const fourK = PREVIEW_VIEWPORT_PRESETS.find((preset) => preset.id === "uhd-4k");
+
 const VIEWPORTS = [
   { id: "fill", title: msg("Fit to screen"), setting: FILL_PREVIEW_VIEWPORT },
   ...(["Phone", "Tablet", "Desktop"] as const).flatMap((category) => {
@@ -48,6 +50,20 @@ const VIEWPORTS = [
           : msg`Desktop (${{ device: preset.label }})`;
     return [{ id: `preset:${preset.id}`, title, setting }];
   }),
+  ...(fourK
+    ? [
+        {
+          id: `preset:${fourK.id}`,
+          title: msg("4K"),
+          setting: {
+            _tag: "preset" as const,
+            presetId: fourK.id,
+            width: fourK.width,
+            height: fourK.height,
+          },
+        },
+      ]
+    : []),
 ];
 
 /**

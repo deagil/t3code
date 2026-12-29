@@ -231,6 +231,8 @@ export interface ThreadComposerProps {
     followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
   ) => Promise<MessageId | null>;
+  /** Started threads only: send this draft as the first message of a new thread and stay here. */
+  readonly onSendAsNewThread?: () => Promise<boolean>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
   readonly canSwitchProvider: boolean;
   readonly onHeightChange?: (height: number) => void;
@@ -260,6 +262,7 @@ function SendActionButton(props: {
   readonly presentation: ComposerSendPresentation;
   readonly disabled: boolean;
   readonly onSend: (followUp?: ActiveTurnComposerAction) => void;
+  readonly onSendAsNewThread?: () => void;
 }) {
   const { presentation } = props;
   const gt = useGT();
@@ -274,25 +277,41 @@ function SendActionButton(props: {
       onPress={() => props.onSend()}
     />
   );
-  if (!presentation.offersFollowUpChoice || presentation.action === null || props.disabled) {
+  const followUpActions =
+    presentation.offersFollowUpChoice && presentation.action !== null && !props.disabled
+      ? [presentation.action, presentation.alternate].filter(
+          (action): action is ActiveTurnComposerAction => action !== null,
+        )
+      : [];
+  const canStartNewThread = props.onSendAsNewThread !== undefined && !props.disabled;
+  if (followUpActions.length === 0 && !canStartNewThread) {
     return button;
   }
-  const actions = [presentation.action, presentation.alternate].filter(
-    (action): action is ActiveTurnComposerAction => action !== null,
-  );
   return (
     <Menu
       accessibilityLabel={gt`Choose how to send this message`}
       shouldOpenOnLongPress
-      actions={actions.map((action) => ({
-        id: action,
-        title: m(FOLLOW_UP_ACTION_LABEL[action]),
-        subtitle: m(FOLLOW_UP_ACTION_SUBTITLE[action]),
-        state: action === presentation.action ? ("on" as const) : ("off" as const),
-      }))}
-      onPressAction={({ nativeEvent }) =>
-        props.onSend(nativeEvent.event as ActiveTurnComposerAction)
-      }
+      actions={[
+        ...followUpActions.map((action) => ({
+          id: action,
+          title: m(FOLLOW_UP_ACTION_LABEL[action]),
+          subtitle: m(FOLLOW_UP_ACTION_SUBTITLE[action]),
+          state: action === presentation.action ? ("on" as const) : ("off" as const),
+        })),
+        ...(canStartNewThread
+          ? [
+              {
+                id: "new-thread",
+                title: m(msg("Start new thread")),
+                subtitle: m(msg("Send this draft in a new thread and stay here")),
+              },
+            ]
+          : []),
+      ]}
+      onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "new-thread") props.onSendAsNewThread?.();
+        else props.onSend(nativeEvent.event as ActiveTurnComposerAction);
+      }}
     >
       {button}
     </Menu>
@@ -856,6 +875,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     });
   };
 
+  const handleSendAsNewThread = async () => {
+    if (
+      !props.onSendAsNewThread ||
+      props.isDraft ||
+      isSubmissionLocked ||
+      sendBlockedReason !== null
+    )
+      return;
+    await props.onSendAsNewThread();
+  };
+
   const handleDictationSend = (followUp?: ActiveTurnComposerAction) => {
     // Native paste events can precede the render that disables Send.
     if (!canTapSend || nativePasteSubmit.isPending()) return;
@@ -1305,6 +1335,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                         : undefined,
                     )
                   }
+                  onSubmitNewThread={
+                    props.onSendAsNewThread && !props.isDraft
+                      ? () => void handleSendAsNewThread()
+                      : undefined
+                  }
                   submitTitle={sendPresentation.label}
                   alternateSubmitTitle={
                     sendPresentation.alternate === null
@@ -1390,6 +1425,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     presentation={sendPresentation}
                     disabled={!canTapSend}
                     onSend={submitDraft}
+                    {...(props.onSendAsNewThread && !props.isDraft
+                      ? { onSendAsNewThread: () => void handleSendAsNewThread() }
+                      : {})}
                   />
                 )}
               </View>

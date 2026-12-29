@@ -117,7 +117,9 @@ interface NativeComposerEditorProps extends ViewProps {
   readonly onComposerPasteText?: (event: NativePasteTextEvent) => void;
   readonly onComposerFocus?: () => void;
   readonly onComposerBlur?: () => void;
-  readonly onComposerSubmit?: (event: NativeSyntheticEvent<{ alternate: boolean }>) => void;
+  readonly onComposerSubmit?: (
+    event: NativeSyntheticEvent<{ alternate: boolean; newThread?: boolean }>,
+  ) => void;
   readonly onComposerContentSizeChange?: (
     event: NativeSyntheticEvent<{ readonly width: number; readonly height: number }>,
   ) => void;
@@ -147,6 +149,7 @@ export function ComposerEditor({
   onFocus,
   onBlur,
   onSubmit,
+  onSubmitNewThread,
   onContentSizeChange,
   contentInsetVertical = 0,
   readResetGeneration = NO_RESET,
@@ -440,9 +443,12 @@ export function ComposerEditor({
           : (event) => onContentSizeChange(event.nativeEvent)
       }
       onComposerSubmit={
-        onSubmit === undefined
+        onSubmit === undefined && onSubmitNewThread === undefined
           ? undefined
-          : (event) => onSubmit(event.nativeEvent.alternate === true)
+          : (event) => {
+              if (event.nativeEvent.newThread === true) onSubmitNewThread?.();
+              else onSubmit?.(event.nativeEvent.alternate === true);
+            }
       }
     />
   );

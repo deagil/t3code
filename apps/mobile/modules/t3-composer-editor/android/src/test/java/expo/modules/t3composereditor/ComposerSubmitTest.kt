@@ -88,6 +88,18 @@ class ComposerSubmitTest {
   }
 
   @Test
+  fun altReturnStartsANewThread() {
+    val started = mutableListOf<Unit>()
+    editor.submitNewThreadListener = { started += Unit }
+
+    pressReturn(KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON)
+
+    assertEquals(listOf(Unit), started)
+    assertEquals(emptyList<Boolean>(), sends)
+    assertEquals("", editor.text.toString())
+  }
+
+  @Test
   fun heldReturnSendsOnce() {
     pressReturn()
     pressReturn(repeatCount = 1)

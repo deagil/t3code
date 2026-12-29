@@ -1,11 +1,20 @@
-import { RefreshIcon } from "~/components/ui/refresh-icon";
+import type { PreviewViewportSetting } from "@t3tools/contracts/preview";
+import {
+  PREVIEW_VIEWPORT_QUICK_SIZES,
+  previewViewportQuickSizeId,
+  type PreviewViewportQuickSizeId,
+} from "@t3tools/shared/previewViewport";
 import {
   ArrowLeft,
   ArrowRight,
   Camera,
   ExternalLink,
+  Laptop,
+  Maximize2,
+  Monitor,
   MousePointerClick,
   PictureInPicture2,
+  Smartphone,
 } from "lucide-react";
 import {
   type FormEvent,
@@ -16,12 +25,18 @@ import {
 } from "react";
 import { T, useGT } from "gt-react";
 
+import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Tooltip, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { cn } from "~/lib/utils";
 import { preloadThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayerHost";
+import {
+  PortraitScreenshotButton,
+  type PortraitScreenshotActions,
+} from "./PortraitScreenshotPanel";
 
 interface Props {
   url: string;
@@ -40,6 +55,7 @@ interface Props {
   onOpenInBrowser?: (() => void) | undefined;
   onCapture?: ((record: boolean) => void) | undefined;
   captureDisabled?: boolean | undefined;
+  portrait?: PortraitScreenshotActions | undefined;
   recording?: boolean | undefined;
   onPictureInPicture?: (() => void) | undefined;
   pictureInPicture?: boolean | undefined;
@@ -48,11 +64,67 @@ interface Props {
   pickActive?: boolean | undefined;
   pickDisabled?: boolean | undefined;
   pickDisabledReason?: string | undefined;
+  viewport?: PreviewViewportSetting | undefined;
+  onViewportChange?: ((setting: PreviewViewportSetting) => void) | undefined;
+  viewportDisabled?: boolean | undefined;
   trailingActions?: ReactNode;
   leadingActions?: ReactNode;
 }
 
 const NOOP = () => {};
+
+const QUICK_SIZE_ICONS = {
+  fill: Maximize2,
+  iphone: Smartphone,
+  "macbook-air": Laptop,
+  "uhd-4k": Monitor,
+} as const;
+
+function PreviewViewportSizeToggle({
+  viewport,
+  disabled,
+  onChange,
+}: {
+  readonly viewport: PreviewViewportSetting;
+  readonly disabled?: boolean | undefined;
+  readonly onChange: (setting: PreviewViewportSetting) => void;
+}) {
+  const gt = useGT();
+  const selected = previewViewportQuickSizeId(viewport);
+  const labels = {
+    fill: gt`Fill preview pane`,
+    iphone: gt`iPhone`,
+    "macbook-air": gt`MacBook Air`,
+    "uhd-4k": gt`4K`,
+  } as const satisfies Record<PreviewViewportQuickSizeId, string>;
+
+  return (
+    <ToggleGroup
+      aria-label={gt`Preview size`}
+      disabled={disabled}
+      size="xs"
+      value={selected === null ? [] : [selected]}
+      variant="segmented"
+      onValueChange={(values) => {
+        const next = PREVIEW_VIEWPORT_QUICK_SIZES.find((size) => size.id === values[0]);
+        if (next) onChange(next.setting);
+      }}
+    >
+      {PREVIEW_VIEWPORT_QUICK_SIZES.map((size) => {
+        const Icon = QUICK_SIZE_ICONS[size.id];
+        return (
+          <SharedTooltipTrigger
+            key={size.id}
+            render={<Toggle aria-label={labels[size.id]} value={size.id} />}
+            label={labels[size.id]}
+          >
+            <Icon />
+          </SharedTooltipTrigger>
+        );
+      })}
+    </ToggleGroup>
+  );
+}
 
 export function PreviewChromeRow({
   url,
@@ -70,6 +142,7 @@ export function PreviewChromeRow({
   onOpenInBrowser,
   onCapture,
   captureDisabled,
+  portrait,
   recording,
   onPictureInPicture,
   pictureInPicture,
@@ -78,6 +151,9 @@ export function PreviewChromeRow({
   pickActive,
   pickDisabled,
   pickDisabledReason,
+  viewport,
+  onViewportChange,
+  viewportDisabled,
   trailingActions,
   leadingActions,
 }: Props) {
@@ -272,6 +348,14 @@ export function PreviewChromeRow({
               <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
             ) : null}
           </SharedTooltipTrigger>
+        ) : null}
+        {portrait ? <PortraitScreenshotButton {...portrait} /> : null}
+        {viewport && onViewportChange ? (
+          <PreviewViewportSizeToggle
+            viewport={viewport}
+            disabled={viewportDisabled}
+            onChange={onViewportChange}
+          />
         ) : null}
         {onPictureInPicture ? (
           <SharedTooltipTrigger

@@ -86,6 +86,10 @@ final class HybridComposerEditorView: HybridComposerEditorViewSpec {
     view.onSubmit = listener
   }
 
+  func setOnSubmitNewThread(listener: (any Callback<(), Void>)?) throws {
+    view.onSubmitNewThread = listener
+  }
+
   func setOnPasteImages(listener: (any Callback<([String], Bool, Bool), Void>)?) throws {
     view.onPasteImages = listener
   }
@@ -207,6 +211,7 @@ final class ComposerTextView: UITextView {
   private var pendingImageLoads = 0
   var onPasteText: ((String) -> Void)?
   var onSubmit: ((Bool) -> Void)?
+  var onSubmitNewThread: (() -> Void)?
   var textPasteThresholdBytes = 0
   var maxInputChars = Int.max
   var submitsOnReturn = false
@@ -228,10 +233,12 @@ final class ComposerTextView: UITextView {
     if submitsOnReturn {
       command([], #selector(submitMessage(_:)), submitTitle)
       command(.command, #selector(submitMessageAlternate(_:)), alternateSubmitTitle)
+      command(.alternate, #selector(submitMessageNewThread(_:)), "Start New Thread")
       command(.shift, #selector(insertNewline(_:)), "New Line")
     } else {
       command(.command, #selector(submitMessage(_:)), submitTitle)
       command([.command, .shift], #selector(submitMessageAlternate(_:)), alternateSubmitTitle)
+      command(.alternate, #selector(submitMessageNewThread(_:)), "Start New Thread")
     }
     if textPasteThresholdBytes > 0 {
       let pasteAsText = UIKeyCommand(
@@ -253,6 +260,11 @@ final class ComposerTextView: UITextView {
     onSubmit?(true)
   }
 
+  @objc private func submitMessageNewThread(_ sender: UIKeyCommand) {
+    guard isEditable, markedTextRange == nil else { return }
+    onSubmitNewThread?()
+  }
+
   @objc private func insertNewline(_ sender: UIKeyCommand) {
     guard isEditable, markedTextRange == nil else { return }
     insertText("\n")
@@ -266,7 +278,7 @@ final class ComposerTextView: UITextView {
 
   override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
     if action == #selector(submitMessage(_:)) || action == #selector(submitMessageAlternate(_:))
-      || action == #selector(insertNewline(_:))
+      || action == #selector(submitMessageNewThread(_:)) || action == #selector(insertNewline(_:))
     {
       return isEditable && markedTextRange == nil
     }
@@ -643,6 +655,7 @@ final class ComposerEditorHostView: UIView, UITextViewDelegate, UITextDropDelega
   var onSelectionChange: (any Callback<(ComposerEditorState), Void>)?
   var onFocusChange: (any Callback<(Bool), Void>)?
   var onSubmit: (any Callback<(Bool), Void>)?
+  var onSubmitNewThread: (any Callback<(), Void>)?
   var onPasteImages: (any Callback<([String], Bool, Bool), Void>)?
   var onPasteText: (any Callback<(String, ComposerEditorState), Void>)?
   var onChipPress: (any Callback<(String, Double, Double), Void>)?
@@ -680,6 +693,7 @@ final class ComposerEditorHostView: UIView, UITextViewDelegate, UITextDropDelega
       self.onPasteText?.callAndForget(text, self.currentState())
     }
     textView.onSubmit = { [weak self] alternate in self?.onSubmit?.callAndForget(alternate) }
+    textView.onSubmitNewThread = { [weak self] in self?.onSubmitNewThread?.callAndForget() }
     let chipTap = UITapGestureRecognizer(target: self, action: #selector(openChip(_:)))
     chipTap.cancelsTouchesInView = false
     chipTap.delegate = self

@@ -42,6 +42,7 @@ interface Props {
   readonly aspectRatio: number | null;
   readonly onAspectRatioChange: (aspectRatio: number | null) => void;
   readonly onChange: (setting: PreviewViewportSetting) => Promise<void>;
+  readonly onClose: () => void;
 }
 
 export function BrowserDeviceToolbar({
@@ -50,6 +51,7 @@ export function BrowserDeviceToolbar({
   aspectRatio,
   onAspectRatioChange,
   onChange,
+  onClose,
 }: Props) {
   const gt = useGT();
   const m = useMessages();
@@ -328,9 +330,7 @@ export function BrowserDeviceToolbar({
           type="button"
           aria-label={gt`Close device toolbar`}
           disabled={pending}
-          onClick={() => {
-            apply({ _tag: "fill" }, null);
-          }}
+          onClick={onClose}
         >
           <X />
         </Button>

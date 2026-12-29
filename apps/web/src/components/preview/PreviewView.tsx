@@ -90,6 +90,10 @@ import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu"
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { browserResponsiveViewportForToggle, useBrowserDefaults } from "~/browser/browserDefaults";
 import { BrowserDeviceToolbar } from "~/browser/BrowserDeviceToolbar";
+import {
+  setBrowserDeviceToolbarOpen,
+  useBrowserDeviceToolbarStore,
+} from "~/browser/browserDeviceToolbarStore";
 import { lockedViewportAspectRatio } from "~/browser/browserDeviceToolbarState";
 import { BROWSER_DEVICE_TOOLBAR_HEIGHT } from "~/browser/browserViewportLayout";
 import { useBrowserLayoutZoomFactor } from "~/browser/useBrowserLayoutZoomFactor";
@@ -265,8 +269,15 @@ export function PreviewView({
   const serverSurfaceBoxRef = useRef<HTMLDivElement | null>(null);
   const [serverAspectRatio, setServerAspectRatio] = useState<number | null>(null);
   const [serverToolbarWidth, setServerToolbarWidth] = useState(0);
+  const deviceToolbarOpen = useBrowserDeviceToolbarStore(
+    (state) => runtimeTabId !== null && state.openByTabId[runtimeTabId] === true,
+  );
   const serverToolbarShown =
-    snapshot?.runtime === "server" && (snapshot.viewport ?? FILL_PREVIEW_VIEWPORT)._tag !== "fill";
+    snapshot?.runtime === "server" &&
+    deviceToolbarOpen &&
+    (snapshot.viewport ?? FILL_PREVIEW_VIEWPORT)._tag !== "fill" &&
+    snapshot?.navStatus._tag !== "Idle" &&
+    snapshot?.navStatus._tag !== "LoadFailed";
   const serverBodyRef = useRef<HTMLDivElement | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ResizeObserver on the server preview body sizes the viewport toolbar
   useEffect(() => {
@@ -495,14 +506,16 @@ export function PreviewView({
 
   const handleToggleDeviceToolbar = () => {
     if (!runtimeTabId || !tabId) return;
-    const target = { threadRef, tabId, runtimeTabId };
-    if (viewport._tag !== "fill") {
-      void commitBrowserViewportChange(target, FILL_PREVIEW_VIEWPORT).catch(() => undefined);
+    if (deviceToolbarOpen && viewport._tag !== "fill") {
+      setBrowserDeviceToolbarOpen(runtimeTabId, false);
       return;
     }
 
+    setBrowserDeviceToolbarOpen(runtimeTabId, true);
+    if (viewport._tag !== "fill") return;
+
     void commitBrowserViewportChange(
-      target,
+      { threadRef, tabId, runtimeTabId },
       browserResponsiveViewportForToggle({
         defaults: browserDefaults,
         // Only BrowserSurfaceSlot publishes a store rect; streamed tabs measure their own box.
@@ -1045,6 +1058,30 @@ export function PreviewView({
     </>
   );
 
+  const captureBridge = previewBridge;
+  const portraitActions =
+    captureBridge && tabId && runtimeTabId && !isServerTab
+      ? {
+          disabled: !desktopOverlay || isUnreachable || recordingRuntimeTabId !== null,
+          capturePage: () => captureBridge.captureScreenshotPng(runtimeTabId),
+          save: async (png: Uint8Array) => {
+            const artifact = await captureBridge.saveScreenshot(runtimeTabId, png);
+            if (artifact.path.length === 0) {
+              toastManager.add({ type: "success", title: gt`Screenshot saved` });
+              return;
+            }
+            showSavedCaptureToast(captureBridge, threadRef, "screenshot", artifact);
+          },
+          onError: (error: unknown) => {
+            toastManager.add({
+              type: "error",
+              title: gt`Unable to capture screenshot`,
+              description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+            });
+          },
+        }
+      : undefined;
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col bg-background"
@@ -1076,6 +1113,7 @@ export function PreviewView({
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
         captureDisabled={!desktopOverlay || isUnreachable}
+        portrait={portraitActions}
         recording={recordingRuntimeTabId !== null}
         onPictureInPicture={
           tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
@@ -1089,6 +1127,21 @@ export function PreviewView({
         pickDisabledReason={
           isUnreachable
             ? gt`Page didn't load. Pick is unavailable until the page renders`
+            : undefined
+        }
+        viewport={tabId ? viewport : undefined}
+        viewportDisabled={!tabId || showEmptyState || isUnreachable}
+        onViewportChange={
+          tabId
+            ? (setting) => {
+                if (setting._tag === "fill" && runtimeTabId) {
+                  setBrowserDeviceToolbarOpen(runtimeTabId, false);
+                }
+                void commitBrowserViewportChange(
+                  { threadRef, tabId, runtimeTabId: runtimeTabId ?? tabId },
+                  setting,
+                ).catch(() => undefined);
+              }
             : undefined
         }
         leadingActions={
@@ -1132,7 +1185,7 @@ export function PreviewView({
                   ? (snapshot?.colorScheme ?? "system")
                   : (desktopOverlay?.colorScheme ?? "system")
               }
-              deviceToolbarVisible={viewport._tag !== "fill"}
+              deviceToolbarVisible={deviceToolbarOpen && viewport._tag !== "fill"}
               onToggleDeviceToolbar={handleToggleDeviceToolbar}
               nativePictureInPicture={desktopOverlay?.pictureInPicture ?? false}
             />
@@ -1143,7 +1196,7 @@ export function PreviewView({
       <div ref={serverBodyRef} className="relative min-h-0 flex-1 overflow-hidden">
         {runtimeTabId && snapshot && isServerTab ? (
           <>
-            {viewport._tag !== "fill" && !showEmptyState && !isUnreachable ? (
+            {serverToolbarShown && viewport._tag !== "fill" && !showEmptyState && !isUnreachable ? (
               <div className="absolute inset-x-0 top-0 z-10">
                 <BrowserDeviceToolbar
                   setting={viewport}
@@ -1156,6 +1209,7 @@ export function PreviewView({
                       setting,
                     )
                   }
+                  onClose={() => setBrowserDeviceToolbarOpen(runtimeTabId, false)}
                 />
               </div>
             ) : null}
@@ -1165,7 +1219,7 @@ export function PreviewView({
                 "absolute inset-x-0 bottom-0",
                 (showEmptyState || isUnreachable) && "invisible",
               )}
-              style={{ top: viewport._tag !== "fill" ? BROWSER_DEVICE_TOOLBAR_HEIGHT : 0 }}
+              style={{ top: serverToolbarShown ? BROWSER_DEVICE_TOOLBAR_HEIGHT : 0 }}
             >
               <ServerBrowserSurface
                 key={runtimeTabId}

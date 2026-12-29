@@ -67,6 +67,8 @@ interface ComposerPrimaryActionsProps {
   canResume?: boolean;
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage?: boolean;
+  /** Started threads can send this draft as a new thread while Option/Alt is held. */
+  canStartNewThreadFromComposer?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
   onResume?: () => void;
   onPreviousPendingQuestion: () => void;
@@ -291,6 +293,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   canResume = false,
   preserveComposerFocusOnPointerDown = false,
   isEditingQueuedMessage = false,
+  canStartNewThreadFromComposer = false,
   onSubmitMessage,
   onResume,
   onPreviousPendingQuestion,
@@ -317,13 +320,20 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const isMac = isMacPlatform(navigator.platform);
   const key = isMac ? "metaKey" : "ctrlKey";
-  const keyboard = useShortcutModifierState()[key];
+  const modifiers = useShortcutModifierState();
+  const keyboard = modifiers[key];
+  const keyboardOption =
+    modifiers.altKey && !modifiers.metaKey && !modifiers.ctrlKey && !modifiers.shiftKey;
   const [pointer, setPointer] = useState<boolean | null>(null);
+  const [pointerOption, setPointerOption] = useState<boolean | null>(null);
 
   // Paste clears shortcut hints for dictation. Over Send, preview what a click would do.
   const syncPointer: PointerEventHandler<HTMLButtonElement> = (event) => {
     const override = event[key] === keyboard ? null : event[key];
     if (override !== pointer) setPointer(override);
+    const option = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+    const optionOverride = option === keyboardOption ? null : option;
+    if (optionOverride !== pointerOption) setPointerOption(optionOverride);
   };
 
   // Send can be replaced by Stop without a pointerleave or a change to the keyboard snapshot.
@@ -332,9 +342,14 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     if (!view) return;
     const controller = new AbortController();
     const capture = { capture: true, signal: controller.signal };
-    const clear = () => setPointer(null);
+    const clear = () => {
+      setPointer(null);
+      setPointerOption(null);
+    };
     const onKey = (event: KeyboardEvent) => {
       setPointer((current) => (event[key] === current ? current : null));
+      const option = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+      setPointerOption((current) => (option === current ? current : null));
     };
     view.addEventListener("keydown", onKey, capture);
     view.addEventListener("keyup", onKey, capture);
@@ -355,6 +370,13 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     }) === "queue";
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
+  const startsNewThread =
+    canStartNewThreadFromComposer &&
+    !isRunning &&
+    !isEditingQueuedMessage &&
+    hasSendableContent &&
+    !isSendDisabled &&
+    (pointerOption ?? keyboardOption);
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
 
   const renderStopGenerationButton = (insidePendingAction: boolean) => (
@@ -474,7 +496,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           ? gt`Queue message`
           : isRunning
             ? gt`Steer message`
-            : gt`Submit message`;
+            : startsNewThread
+              ? gt`Start new thread from this composer`
+              : gt`Submit message`;
   const submitStatus = isEnvironmentUnavailable
     ? gt`Environment disconnected`
     : isSendHeld
@@ -515,11 +539,14 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
       )}
       {...pointerFocusProps}
-      ref={pointer === null ? undefined : watchModifier}
+      ref={pointer === null && pointerOption === null ? undefined : watchModifier}
       onPointerEnter={syncPointer}
       onPointerMove={syncPointer}
       onPointerDownCapture={syncPointer}
-      onPointerLeave={() => setPointer(null)}
+      onPointerLeave={() => {
+        setPointer(null);
+        setPointerOption(null);
+      }}
       onClick={(event) => {
         if (stopPhase === "landed") {
           event.preventDefault();
@@ -555,7 +582,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       ) : (
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
           <path
-            d="M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"
+            d={
+              startsNewThread
+                ? "M11.5 7H2.5M2.5 7L6.5 3M2.5 7L6.5 11"
+                : "M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"
+            }
             stroke="currentColor"
             strokeWidth="1.8"
             strokeLinecap="round"

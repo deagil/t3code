@@ -35,6 +35,10 @@ in place.
 
 See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
 
+## Start a new thread from this composer
+
+On an existing thread, press `Alt+Enter` (web/desktop), choose **Start new thread from this composer** in the command palette, Option-click or Alt-click Send, or long-press Send on mobile. Option/Alt+Return also works on a mobile hardware keyboard. The current draft, attachments, and context chips become the first message of a new thread in the same project. You stay on this thread; **Open** on the confirmation opens the new one. Open browser tabs are copied onto the new thread. Remap `composer.sendAsNewThread` in **Settings → Keybindings**.
+
 ## Send while the agent is working
 
 Choose your default follow-up behavior in **Settings → Chat → Follow-up behavior** (per client):

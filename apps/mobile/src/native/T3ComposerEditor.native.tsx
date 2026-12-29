@@ -103,7 +103,9 @@ interface NativeComposerEditorProps extends ViewProps {
   readonly onComposerContentSizeChange?: (
     event: NativeSyntheticEvent<{ readonly width: number; readonly height: number }>,
   ) => void;
-  readonly onComposerSubmit?: (event: NativeSyntheticEvent<{ alternate: boolean }>) => void;
+  readonly onComposerSubmit?: (
+    event: NativeSyntheticEvent<{ alternate: boolean; newThread?: boolean }>,
+  ) => void;
 }
 
 const NativeView = requireNativeView<NativeComposerEditorProps>(NATIVE_MODULE_NAME);
@@ -130,6 +132,7 @@ export function ComposerEditor({
   onBlur,
   onContentSizeChange,
   onSubmit,
+  onSubmitNewThread,
   contentInsetVertical = 0,
   ...props
 }: ComposerEditorProps) {
@@ -398,9 +401,12 @@ export function ComposerEditor({
             : (event) => onContentSizeChange(event.nativeEvent)
         }
         onComposerSubmit={
-          onSubmit === undefined
+          onSubmit === undefined && onSubmitNewThread === undefined
             ? undefined
-            : (event) => onSubmit(event.nativeEvent.alternate === true)
+            : (event) => {
+                if (event.nativeEvent.newThread === true) onSubmitNewThread?.();
+                else onSubmit?.(event.nativeEvent.alternate === true);
+              }
         }
       />
     </TextInputWrapper>

@@ -124,6 +124,11 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     when: "composerFocus && !draftThreadRoute",
   },
   {
+    key: "alt+enter",
+    command: "composer.sendAsNewThread",
+    when: "composerFocus && !draftThreadRoute",
+  },
+  {
     key: "mod+enter",
     command: "composer.sendAndNextThread",
     when: "composerFocus && !draftThreadRoute && !turnRunning",

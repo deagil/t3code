@@ -181,6 +181,7 @@ private constructor(
   private var onSelectionChange: Callback<(state: ComposerEditorState) -> Unit>? = null
   private var onFocusChange: Callback<(focused: Boolean) -> Unit>? = null
   private var onSubmit: Callback<(alternate: Boolean) -> Unit>? = null
+  private var onSubmitNewThread: Callback<() -> Unit>? = null
   private var onPasteImages: Callback<(urls: Array<String>, loading: Boolean, providerFailed: Boolean) -> Unit>? = null
   private var onPasteText: Callback<(text: String, state: ComposerEditorState) -> Unit>? = null
   private var onChipPress: Callback<(source: String, start: Double, end: Double) -> Unit>? = null
@@ -226,6 +227,10 @@ private constructor(
     editor.setOnKeyListener { _, keyCode, event ->
       if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_ENTER) {
         val submitOnEnter = enterBehavior == "send" || enterBehavior == "submit"
+        if (event.isAltPressed && !event.isCtrlPressed && !event.isMetaPressed && !event.isShiftPressed) {
+          onSubmitNewThread?.callAndForget()
+          return@setOnKeyListener true
+        }
         if (event.isCtrlPressed || event.isMetaPressed) {
           onSubmit?.callAndForget(event.isShiftPressed)
           return@setOnKeyListener true
@@ -339,6 +344,10 @@ private constructor(
 
   override fun setOnSubmit(listener: Callback<(alternate: Boolean) -> Unit>?) {
     onSubmit = listener
+  }
+
+  override fun setOnSubmitNewThread(listener: Callback<() -> Unit>?) {
+    onSubmitNewThread = listener
   }
 
   override fun setOnPasteImages(

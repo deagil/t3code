@@ -1,14 +1,27 @@
 import {
   type ComparedModel,
   modelMetricBound,
+  resolveOffer,
 } from "@t3tools/client-runtime/model-comparison/catalog";
 import type { RatingScales } from "@t3tools/client-runtime/model-comparison/ratings";
+import { providerModelKey } from "@t3tools/client-runtime/model-ordering";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  StarIcon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import {
+  useEnvironmentModelPreferences,
+  useToggleEnvironmentModelFavorite,
+} from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
-import { InlineButton } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ModelRating, ModelRatingRange } from "./ModelRating";
@@ -39,6 +52,7 @@ function compareModels(
 }
 
 export function ModelBreakdown({
+  environmentId,
   models,
   standoutIds,
   scales,
@@ -47,6 +61,7 @@ export function ModelBreakdown({
   disabledReason,
   onPick,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly models: ReadonlyArray<ComparedModel>;
   readonly standoutIds: ReadonlySet<string>;
   readonly scales: RatingScales;
@@ -56,6 +71,11 @@ export function ModelBreakdown({
   readonly onPick: ((model: ComparedModel, effort: string) => void) | null;
 }) {
   const gt = useGT();
+  const { favorites } = useEnvironmentModelPreferences(environmentId);
+  const toggleFavorite = useToggleEnvironmentModelFavorite(environmentId);
+  const favoriteKeys = new Set(
+    favorites.map((favorite) => providerModelKey(favorite.provider, favorite.model)),
+  );
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
     key: "intelligence",
     ascending: false,
@@ -142,6 +162,11 @@ export function ModelBreakdown({
             const isOpen = expandable && open.has(model.id);
             const selectedHere = selected?.modelId === model.id;
             const firstEffort = model.efforts[0]!.effort;
+            const favoriteOffer =
+              resolveOffer(model, firstEffort)?.offer ?? model.offers[0] ?? null;
+            const isFavorite =
+              favoriteOffer !== null &&
+              favoriteKeys.has(providerModelKey(favoriteOffer.instanceId, favoriteOffer.slug));
             return (
               <ModelGroup
                 key={model.id}
@@ -154,6 +179,14 @@ export function ModelBreakdown({
                 scales={scales}
                 providerIcon={providerIcon(model, firstEffort)}
                 disabledReason={disabledReason}
+                isFavorite={isFavorite}
+                onToggleFavorite={
+                  favoriteOffer
+                    ? () => {
+                        void toggleFavorite(favoriteOffer.instanceId, favoriteOffer.slug);
+                      }
+                    : null
+                }
                 onPick={onPick}
                 onToggle={() => toggle(model.id)}
               />
@@ -176,6 +209,8 @@ function ModelGroup({
   scales,
   providerIcon,
   disabledReason,
+  isFavorite,
+  onToggleFavorite,
   onPick,
   onToggle,
 }: {
@@ -188,6 +223,8 @@ function ModelGroup({
   readonly scales: RatingScales;
   readonly providerIcon: ReactNode;
   readonly disabledReason: (model: ComparedModel, effort: string) => string | null;
+  readonly isFavorite: boolean;
+  readonly onToggleFavorite: (() => void) | null;
   readonly onPick: ((model: ComparedModel, effort: string) => void) | null;
   readonly onToggle: () => void;
 }) {
@@ -202,7 +239,7 @@ function ModelGroup({
         data-model-row={model.id}
         aria-current={selectedHere || undefined}
         className={cn(
-          "border-b border-border/50 whitespace-nowrap text-muted-foreground",
+          "group border-b border-border/50 whitespace-nowrap text-muted-foreground",
           selectedHere && "bg-muted/50",
           expandable && "cursor-pointer hover:bg-muted/50",
           onlyEffort &&
@@ -222,6 +259,20 @@ function ModelGroup({
         <td className="py-2.5 pr-3 pl-2 text-left text-xs">{index + 1}</td>
         <td className="max-w-0 py-2.5 text-left">
           <span className="flex items-center gap-2">
+            {providerIcon}
+            {onlyEffort && onlyReason ? (
+              <SharedTooltipTrigger
+                label={onlyReason}
+                render={<span className="min-w-0 opacity-50" />}
+              >
+                <span className="font-medium text-foreground">{model.label}</span>
+              </SharedTooltipTrigger>
+            ) : (
+              <span className="min-w-0 truncate font-medium text-foreground">{model.label}</span>
+            )}
+            {onlySelected ? (
+              <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-label={gt`Selected`} />
+            ) : null}
             {expandable ? (
               <button
                 type="button"
@@ -239,19 +290,34 @@ function ModelGroup({
                 />
               </button>
             ) : null}
-            {providerIcon}
-            {onlyEffort && onlyReason ? (
+            {onToggleFavorite ? (
               <SharedTooltipTrigger
-                label={onlyReason}
-                render={<span className="min-w-0 opacity-50" />}
-              >
-                <span className="font-medium text-foreground">{model.label}</span>
-              </SharedTooltipTrigger>
-            ) : (
-              <span className="min-w-0 truncate font-medium text-foreground">{model.label}</span>
-            )}
-            {onlySelected ? (
-              <CheckIcon className="size-3.5 shrink-0 text-foreground" aria-label={gt`Selected`} />
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onToggleFavorite();
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape") event.stopPropagation();
+                    }}
+                    aria-label={isFavorite ? gt`Remove from favorites` : gt`Add to favorites`}
+                  >
+                    <StarIcon
+                      className={cn(
+                        "size-3.5 sm:size-3",
+                        isFavorite && "fill-current text-warning",
+                        !isFavorite &&
+                          "opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100",
+                      )}
+                    />
+                  </Button>
+                }
+                label={isFavorite ? gt`Remove from favorites` : gt`Add to favorites`}
+                align="center"
+              />
             ) : null}
           </span>
         </td>

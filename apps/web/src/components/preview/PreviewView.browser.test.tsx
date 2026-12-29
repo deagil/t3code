@@ -63,6 +63,8 @@ vi.mock(import("./previewBridge"), async (original) => ({
     navigate: mocks.navigate,
     pickElement: mocks.pickElement,
     captureScreenshot: mocks.captureScreenshot,
+    captureScreenshotPng: vi.fn(),
+    saveScreenshot: vi.fn(),
     readArtifact: mocks.readArtifact,
     revealArtifact: vi.fn(async () => undefined),
     annotationVoice: { onEvent: () => () => {}, update: async () => {} },

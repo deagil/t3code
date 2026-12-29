@@ -110,6 +110,7 @@ import {
   previewAnnotationContextReference,
   responseContextReference,
 } from "../../lib/composerContextRecords";
+import { previewEnvironment } from "../../state/preview";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { startComposerTurn, threadEnvironment } from "../../state/threads";
@@ -125,6 +126,7 @@ import {
   multipleModelSendBlock,
   referencedThreadContexts,
 } from "./composerSend.logic";
+import { navigateToComposerThread, sendComposerAsNewThread } from "./sendComposerAsNewThread";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
@@ -426,6 +428,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const startThreadTurn = useOrchestrationCommand(startComposerTurn, {
     reportFailure: false,
   });
+  const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });
@@ -915,6 +918,18 @@ export function useComposerSend(input: ComposerSendInput) {
     const promptForSend = withReplyReference(draftPrompt, replyTo);
     if (warnStrandedThreadContext(promptForSend, composerThreadContexts)) return;
     if (queuedRunEdit.isEditing) {
+      if (submissionIntent === "newFromContext") {
+        toastManager.add(
+          stackedThreadToast({
+            type: "info",
+            title: m(msg("Finish this queued edit first")),
+            description: m(
+              msg("Start a new thread from the composer after you save or cancel the edit."),
+            ),
+          }),
+        );
+        return;
+      }
       // A queued message stays in its thread, so saving `/side` would send it to main.
       if (!directAnnotation && parseSideChatCommand(promptAtSend)) {
         toastManager.add(
@@ -1166,7 +1181,10 @@ export function useComposerSend(input: ComposerSendInput) {
     // A project may set its worktrees up with its own commands, which run only once a person
     // has approved their text. Asking takes as long as the user does, so the draft is compared
     // across it like any other wait before a send.
-    if (prepareWorktree || multipleModelSelections !== null) {
+    if (
+      (prepareWorktree || multipleModelSelections !== null) &&
+      submissionIntent !== "newFromContext"
+    ) {
       const draftBeforeApproval = useComposerDraftStore
         .getState()
         .getComposerDraft(composerDraftTarget);
@@ -1240,6 +1258,88 @@ export function useComposerSend(input: ComposerSendInput) {
       isCurrentRouteThread() &&
       composerRef.current?.validateProviderInput(outgoingMessageText) === false
     ) {
+      return;
+    }
+
+    if (submissionIntent === "newFromContext") {
+      if (isLocalDraftThread) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "info",
+            title: m(msg("Send this draft first")),
+            description: m(
+              msg("Start a new thread from the composer after this thread has started."),
+            ),
+          }),
+        );
+        return;
+      }
+      if (sendCtx.multipleModelSelections !== null) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: m(msg("Choose one model")),
+            description: m(msg("A new thread from this composer uses one model.")),
+          }),
+        );
+        return;
+      }
+      if (pendingApprovalsRef.current.length > 0 || activePendingUserInput) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "info",
+            title: m(msg("Finish the current request first")),
+            description: m(
+              msg("Start a new thread from the composer after this thread is waiting on you."),
+            ),
+          }),
+        );
+        return;
+      }
+      const capabilities = liveAttachmentCapabilities(environmentId, composerFilesSnapshot, m);
+      sendInFlightRef.current = true;
+      try {
+        if (capabilities.supportsAttachmentUploads) {
+          startDraftAttachmentUploads(composerAttachmentsSnapshot);
+        }
+        await sendComposerAsNewThread({
+          m,
+          environmentId,
+          sourceThreadId: activeThread.id,
+          projectId: activeProject.id,
+          branch: activeThreadBranch,
+          worktreePath: activeThread.worktreePath,
+          runtimeMode,
+          interactionMode: DEFAULT_INTERACTION_MODE,
+          modelSelection: ctxSelectedModelSelection,
+          sendSnapshot,
+          outgoingMessageText,
+          composerDraftTarget,
+          fileBlockReason: capabilities.fileBlockReason,
+          prepareAttachments: () =>
+            prepareTurnAttachments({
+              environmentId,
+              attachments: composerAttachmentsSnapshot,
+              usesAttachmentUploads: capabilities.supportsAttachmentUploads,
+              draftTarget: composerDraftTarget,
+            }),
+          buildOutgoingMessageContext,
+          clearComposer: () => {
+            clearComposerDraftContent(composerDraftTarget);
+            writeToEditor("");
+          },
+          writeComposer: (prompt) => {
+            writeToEditor(prompt);
+          },
+          startThreadTurn,
+          openPreview,
+          navigateToThread: (threadId) =>
+            navigateToComposerThread(navigate, environmentId, threadId),
+          setThreadError: (message) => setThreadError(activeThread.id, message),
+        });
+      } finally {
+        sendInFlightRef.current = false;
+      }
       return;
     }
 

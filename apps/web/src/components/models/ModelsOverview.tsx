@@ -4,6 +4,7 @@ import type {
   RecommendationKind,
   Recommendation,
 } from "@t3tools/client-runtime/model-comparison/recommendations";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { T, useGT, useLocale } from "gt-react";
 import type { ReactNode } from "react";
@@ -16,6 +17,7 @@ import { RecommendationCard } from "./RecommendationCard";
 
 /** Recommendations, then the chart, the focused model's figures, and the breakdown. */
 export function ModelsOverview({
+  environmentId,
   models,
   standouts,
   frame,
@@ -27,6 +29,7 @@ export function ModelsOverview({
   disabledReason,
   onPick,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly models: ReadonlyArray<ComparedModel>;
   readonly standouts: ReadonlyArray<ComparedModel>;
   /** Models the chart keeps room for while the provider filter hides them. */
@@ -138,6 +141,7 @@ export function ModelsOverview({
       ) : null}
 
       <ModelBreakdown
+        environmentId={environmentId}
         models={models}
         standoutIds={standoutIds}
         scales={scales}
