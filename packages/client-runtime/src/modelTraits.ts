@@ -148,6 +148,16 @@ export function buildTraitsTriggerDisplay(
         continue;
       }
     }
+    if (descriptor.id === "contextWindow" && descriptor.type === "select") {
+      const currentValue = getProviderOptionCurrentValue(
+        descriptor,
+        input.modelSelection,
+        input.reportedModelSelection,
+      );
+      const defaultValue =
+        descriptor.options.find((option) => option.isDefault)?.id ?? descriptor.currentValue;
+      if (currentValue === defaultValue) continue;
+    }
     const label =
       input.ultrathinkPromptControlled && descriptor.id === input.primarySelectDescriptorId
         ? "Ultrathink"

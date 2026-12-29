@@ -53,4 +53,31 @@ describe("buildTraitsTriggerDisplay", () => {
 
     expect(display).toMatchObject({ label: "Rápido", speedIcon: "fast" });
   });
+
+  it("leaves a default context window out of the trigger label", () => {
+    const contextWindow: Extract<ProviderOptionDescriptor, { type: "select" }> = {
+      id: "contextWindow",
+      label: "Context",
+      type: "select",
+      currentValue: "256k",
+      options: [
+        { id: "256k", label: "256K", isDefault: true },
+        { id: "500k", label: "500K" },
+      ],
+    };
+    expect(
+      buildTraitsTriggerDisplay({
+        descriptors: [contextWindow],
+        primarySelectDescriptorId: null,
+        ultrathinkPromptControlled: false,
+      }).label,
+    ).toBe("");
+    expect(
+      buildTraitsTriggerDisplay({
+        descriptors: [{ ...contextWindow, currentValue: "500k" }],
+        primarySelectDescriptorId: null,
+        ultrathinkPromptControlled: false,
+      }).label,
+    ).toBe("500K");
+  });
 });

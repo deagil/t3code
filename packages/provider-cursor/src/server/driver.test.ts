@@ -471,9 +471,9 @@ it.layer(layerTest)("CursorDriver", (it) => {
           allowance: 64_000,
         },
         catalogDefault: {
-          model: { id: "claude-opus-5-5", params: [{ id: "context", value: "1m" }] },
-          window: 1_000_000,
-          allowance: 64_000,
+          model: { id: "claude-opus-5-5", params: [{ id: "context", value: "300k" }] },
+          window: 300_000,
+          allowance: 0,
         },
         explicitWindow: {
           model: { id: "claude-opus-5-5", params: [{ id: "context", value: "500k" }] },

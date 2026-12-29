@@ -102,8 +102,8 @@ describe("Cursor SDK model discovery", () => {
             { id: "high", label: "High", isDefault: true },
           ]),
           selectDescriptor("contextWindow", "Context", [
-            { id: "300k", label: "300K" },
-            { id: "1m", label: "1M", isDefault: true },
+            { id: "300k", label: "300K", isDefault: true },
+            { id: "1m", label: "1M" },
           ]),
           booleanDescriptor("fastMode", "Fast", false),
           booleanDescriptor("thinking", "Thinking", true),

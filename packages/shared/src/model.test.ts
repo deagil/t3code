@@ -7,6 +7,7 @@ import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   createModelCapabilities,
   createModelSelection,
+  getProviderOptionCurrentValue,
   getProviderOptionDescriptors,
   readCustomModelEntries,
   modelSelectionsEqual,
@@ -35,6 +36,40 @@ const codexCaps: ModelCapabilities = createModelCapabilities({
 });
 
 describe("descriptor helpers", () => {
+  it("defaults a context window to its smallest size when the catalog picked the largest", () => {
+    const caps = createModelCapabilities({
+      optionDescriptors: [
+        {
+          id: "contextWindow",
+          label: "Context",
+          type: "select",
+          currentValue: "1m",
+          options: [
+            { id: "200k", label: "200k" },
+            { id: "1m", label: "1M", isDefault: true },
+          ],
+        },
+      ],
+    });
+    const descriptor = caps.optionDescriptors?.[0];
+    expect(descriptor).toMatchObject({
+      currentValue: "200k",
+      options: [
+        { id: "200k", label: "200k", isDefault: true },
+        { id: "1m", label: "1M" },
+      ],
+    });
+    expect(getProviderOptionCurrentValue(descriptor)).toBe("200k");
+    expect(
+      getProviderOptionCurrentValue(
+        getProviderOptionDescriptors({
+          caps,
+          selections: [{ id: "contextWindow", value: "1m" }],
+        })[0],
+      ),
+    ).toBe("1m");
+  });
+
   it("builds dispatch options only from explicit selections", () => {
     const descriptors = getProviderOptionDescriptors({
       caps: codexCaps,

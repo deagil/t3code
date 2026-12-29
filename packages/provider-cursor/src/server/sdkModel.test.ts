@@ -70,8 +70,9 @@ describe("cursorSdkModelSelection", () => {
   });
 
   it.each([
-    { context: undefined, maxMode: true },
+    { context: undefined, maxMode: undefined },
     { context: "300k", maxMode: undefined },
+    { context: "1m", maxMode: true },
   ])("sets Max Mode from the catalog for context $context", ({ context, maxMode }) => {
     const sdkModels = [
       {
@@ -136,12 +137,11 @@ describe("cursorSdkModelSelection", () => {
       id: "neon",
       params: [
         { id: "effort", value: "high" },
-        { id: "context", value: "1m" },
+        { id: "context", value: "300k" },
       ],
-      maxMode: true,
     });
     expect(cursorSdkReasoningEffort(selection)).toBe("high");
-    expect(cursorContextWindowTokens({ instanceId, model: "neon" }, discovered)).toBe(1_000_000);
+    expect(cursorContextWindowTokens({ instanceId, model: "neon" }, discovered)).toBe(300_000);
   });
 });
 

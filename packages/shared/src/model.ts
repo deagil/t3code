@@ -28,11 +28,69 @@ export interface SelectableModelOption {
   aliases?: ReadonlyArray<string> | undefined;
 }
 
+const CONTEXT_WINDOW_SIZE = /^(\d+(?:\.\d+)?)\s*([km])$/i;
+
+function contextWindowSize(option: { readonly id: string; readonly label: string }): number | null {
+  for (const text of [option.id, option.label]) {
+    const match = CONTEXT_WINDOW_SIZE.exec(text.trim());
+    if (!match) continue;
+    const amount = Number(match[1]);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    return amount * (match[2]?.toLowerCase() === "m" ? 1_000_000 : 1_000);
+  }
+  return null;
+}
+
+/** Providers often default a context window to its largest size; T3 uses the smallest instead. */
+function preferLowestContextWindowDefault(
+  descriptor: ProviderOptionDescriptor,
+): ProviderOptionDescriptor {
+  if (descriptor.id !== "contextWindow" || descriptor.type !== "select") return descriptor;
+  const sized = descriptor.options.map((option) => ({ option, size: contextWindowSize(option) }));
+  if (sized.length < 2 || sized.some((entry) => entry.size === null)) return descriptor;
+  const sizes = sized.map((entry) => entry.size as number);
+  const lowest = Math.min(...sizes);
+  const highest = Math.max(...sizes);
+  if (lowest === highest) return descriptor;
+  if (sizes.filter((size) => size === lowest).length !== 1) return descriptor;
+  if (sizes.filter((size) => size === highest).length !== 1) return descriptor;
+  const currentDefault =
+    descriptor.options.find((option) => option.isDefault) ??
+    descriptor.options.find((option) => option.id === descriptor.currentValue);
+  if (!currentDefault || contextWindowSize(currentDefault) !== highest) return descriptor;
+  const lowestOption = sized.find((entry) => entry.size === lowest)?.option;
+  if (!lowestOption) return descriptor;
+  return {
+    ...descriptor,
+    options: descriptor.options.map((option) => {
+      const { isDefault: _isDefault, ...rest } = option;
+      return option.id === lowestOption.id ? { ...rest, isDefault: true } : rest;
+    }),
+    ...(descriptor.currentValue === undefined || descriptor.currentValue === currentDefault.id
+      ? { currentValue: lowestOption.id }
+      : {}),
+  };
+}
+
+export function withLowestContextWindowDefault(
+  capabilities: ModelCapabilities | null,
+): ModelCapabilities | null {
+  if (!capabilities?.optionDescriptors) return capabilities;
+  const optionDescriptors = capabilities.optionDescriptors.map(preferLowestContextWindowDefault);
+  return optionDescriptors.every(
+    (descriptor, index) => descriptor === capabilities.optionDescriptors?.[index],
+  )
+    ? capabilities
+    : { ...capabilities, optionDescriptors };
+}
+
 export function createModelCapabilities(input: {
   optionDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
 }): ModelCapabilities {
   return {
-    optionDescriptors: input.optionDescriptors.map(cloneDescriptor),
+    optionDescriptors: input.optionDescriptors.map((descriptor) =>
+      preferLowestContextWindowDefault(cloneDescriptor(descriptor)),
+    ),
   };
 }
 
@@ -251,7 +309,9 @@ export function getProviderOptionDescriptors(input: {
   selections?: ReadonlyArray<ProviderOptionSelection> | null | undefined;
 }): ReadonlyArray<ProviderOptionDescriptor> {
   const { caps } = input;
-  const baseDescriptors = (caps.optionDescriptors ?? []).map(cloneDescriptor);
+  const baseDescriptors = (caps.optionDescriptors ?? []).map((descriptor) =>
+    preferLowestContextWindowDefault(cloneDescriptor(descriptor)),
+  );
   const selections = withLegacyUltracodeEffort(baseDescriptors, input.selections);
 
   return baseDescriptors.map((descriptor) =>

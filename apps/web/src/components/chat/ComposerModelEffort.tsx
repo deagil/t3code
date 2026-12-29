@@ -8,7 +8,10 @@ import {
 import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
-import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
+import {
+  getProviderOptionCurrentLabel,
+  getProviderOptionCurrentValue,
+} from "@t3tools/shared/model";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import {
   ChartScatterIcon,
@@ -147,14 +150,26 @@ export function describeComposerEffort(
               modelSelection,
               traits.reportedModelSelection,
             ) ?? (reasoning.id === "thinking" ? reasoning.label : null));
-  // Agent options such as modes live in the picker; the trigger adds only the context window.
+  // Agent options such as modes live in the picker; the trigger adds only a non-default context window.
+  const contextDescriptor = visibility.contextWindowDescriptor;
+  const contextValue = contextDescriptor
+    ? getProviderOptionCurrentValue(
+        contextDescriptor,
+        modelSelection,
+        traits.reportedModelSelection,
+      )
+    : undefined;
+  const contextDefault =
+    contextDescriptor?.options.find((option) => option.isDefault)?.id ??
+    contextDescriptor?.currentValue;
   const contextWindow =
-    visibility.contextWindowDescriptor &&
-    getProviderOptionCurrentLabel(
-      visibility.contextWindowDescriptor,
-      modelSelection,
-      traits.reportedModelSelection,
-    );
+    contextDescriptor && contextValue !== contextDefault
+      ? getProviderOptionCurrentLabel(
+          contextDescriptor,
+          modelSelection,
+          traits.reportedModelSelection,
+        )
+      : undefined;
   if (!word && !glyph && !display.speedIcon && !display.ultracode && !contextWindow)
     return { suffix: null, detail: display.label };
   return {
@@ -183,7 +198,7 @@ export function describeComposerEffort(
             // A label, so icon-only footers drop it; compacted rows drop it before the model.
             data-composer-control-label
             data-composer-secondary-trait
-            className="max-w-24 truncate text-xs"
+            className="max-w-24 truncate"
           >
             {contextWindow}
           </span>
