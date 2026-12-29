@@ -26,6 +26,9 @@ export const HtmlPreviewColor = Schema.String.check(
     /^(?:#[\da-f]{3,8}|[a-z]+|(?:rgba?|hsla?|oklch|oklab|lch|lab|hwb|color)\([a-z\d.,%+ /-]+\))$/i,
   ),
 );
+/** Opaque `#rrggbb` sampled from the page so browser chrome can match it. */
+export const PreviewPageColor = Schema.String.check(Schema.isPattern(/^#[\da-f]{6}$/i));
+export type PreviewPageColor = typeof PreviewPageColor.Type;
 export const HtmlPreviewTheme = Schema.Struct({
   appearance: Schema.Literals(["dark", "light"]),
   colors: Schema.Record(
@@ -194,6 +197,8 @@ export const PreviewSessionSnapshot = Schema.Struct({
   revealRequest: Schema.optional(Schema.Struct({ id: Schema.String, force: Schema.Boolean })),
   /** The tab whose page opened this one as a popup; clients return to it when the popup closes. */
   openerTabId: Schema.optional(PreviewTabId),
+  /** Theme color, else the color of the content at the top of the page. */
+  pageColor: Schema.optional(PreviewPageColor),
   updatedAt: Schema.String,
 });
 export type PreviewSessionSnapshot = typeof PreviewSessionSnapshot.Type;
@@ -216,6 +221,8 @@ export const PreviewReportStatusInput = Schema.Struct({
   navStatus: PreviewNavStatus,
   canGoBack: Schema.Boolean,
   canGoForward: Schema.Boolean,
+  /** Omit to keep the last sampled color; `null` clears it. */
+  pageColor: Schema.optional(Schema.NullOr(PreviewPageColor)),
 });
 export type PreviewReportStatusInput = typeof PreviewReportStatusInput.Type;
 

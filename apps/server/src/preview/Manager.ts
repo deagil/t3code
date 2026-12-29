@@ -231,12 +231,16 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         if (session.runtime === "server" && !input.serverControlled)
           return yield* new PreviewControlRequiredError({ tabId: input.tabId });
         const updatedAt = yield* currentIsoTimestamp;
+        const { pageColor: previousPageColor, ...sessionWithoutPageColor } = session;
+        const pageColor =
+          input.pageColor === undefined ? previousPageColor : (input.pageColor ?? undefined);
         const snapshot: PreviewSessionSnapshot = {
-          ...session,
+          ...sessionWithoutPageColor,
           navStatus: input.navStatus,
           canGoBack: input.canGoBack,
           canGoForward: input.canGoForward,
           viewport: session.viewport ?? FILL_PREVIEW_VIEWPORT,
+          ...(pageColor === undefined ? {} : { pageColor }),
           updatedAt,
         };
         const emit: PreviewEventDraft =

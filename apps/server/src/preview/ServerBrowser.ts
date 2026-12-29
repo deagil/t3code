@@ -2,6 +2,7 @@
 // Screencasts ignore emulated device scale; real 2x keeps captures sharp.
 // --disable-gpu uses cheaper software compositing while preserving SwiftShader WebGL.
 import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { normalizePreviewPageColor } from "@t3tools/shared/previewPageColor";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   BrowserProfile,
@@ -508,6 +509,8 @@ interface ServerTab {
   stoppedGeneration: number | null;
   /** The reported title a watch in the main document's isolated world waits to change from. */
   titleWatch: { readonly contextId: number; readonly title: string } | null;
+  pageColorWatch: { readonly contextId: number } | null;
+  pageColor: string | null;
   lastReport: PreviewReportStatusInput | null;
 
   abortedNavigation: {
@@ -614,6 +617,10 @@ const editingCommand = (key: string, modifiers: number) => {
 const TITLE_WORLD = "t3-preview-title";
 const TITLE_BINDING = "__t3PreviewTitleChanged";
 const titleTemplate = rawAsset("preview/titleChange.raw.js");
+const PAGE_COLOR_WORLD = "t3-preview-page-color";
+const PAGE_COLOR_BINDING = "__t3PreviewPageColor";
+const pageColorTemplate = rawAsset("preview/pageColor.raw.js");
+const pageColorWatch = pageColorTemplate.replaceAll("__binding__", PAGE_COLOR_BINDING);
 // Observe root replacement without subscribing to body subtree mutations.
 const titleChange = (reported: string) =>
   titleTemplate
@@ -888,6 +895,7 @@ const make = Effect.gen(function* () {
           navStatus,
           canGoBack: canGoBack(history),
           canGoForward: index < count - 1,
+          pageColor: navStatus._tag === "Success" ? tab.pageColor : null,
         };
         if (NodeUtil.isDeepStrictEqual(tab.lastReport, input)) return;
         tab.lastReport = input;
@@ -916,6 +924,7 @@ const make = Effect.gen(function* () {
       title,
     });
     void watchTitle(tab, title);
+    void watchPageColor(tab);
   };
 
   // A title change fires no page event, so one watch per document reports the next one. It
@@ -955,6 +964,58 @@ const make = Effect.gen(function* () {
     tab.titleWatch = null;
     // A dropped tab's page can still change its title while it unloads.
     if (!tab.closing && !tab.loadError) await reportLoaded(tab);
+  };
+
+  const watchPageColor = async (tab: ServerTab) => {
+    const world = await tab.cdp
+      .send("Page.getFrameTree")
+      .then(({ frameTree }) =>
+        tab.cdp.send("Page.createIsolatedWorld", {
+          frameId: frameTree.frame.id,
+          worldName: PAGE_COLOR_WORLD,
+        }),
+      )
+      .then((world) =>
+        tab.cdp
+          .send("Runtime.addBinding", {
+            name: PAGE_COLOR_BINDING,
+            executionContextName: PAGE_COLOR_WORLD,
+          })
+          .then(() => world),
+      )
+      .catch(() => null);
+    if (!world) return;
+    const watch = { contextId: world.executionContextId };
+    if (tab.pageColorWatch?.contextId === watch.contextId) return;
+    tab.pageColorWatch = watch;
+    const watching = await tab.cdp
+      .send("Runtime.evaluate", { contextId: watch.contextId, expression: pageColorWatch })
+      .then(
+        (result) => result?.exceptionDetails === undefined,
+        () => false,
+      );
+    if (!watching && tab.pageColorWatch === watch) tab.pageColorWatch = null;
+  };
+
+  const pageColorChanged = (tab: ServerTab, contextId: number, payload: string) => {
+    if (tab.pageColorWatch?.contextId !== contextId) return;
+    const pageColor = normalizePreviewPageColor(payload);
+    if (tab.pageColor === pageColor) return;
+    tab.pageColor = pageColor;
+    if (tab.closing || tab.loadError || tab.loading) return;
+    const url = tab.page.url();
+    if (url === "about:blank" || url.startsWith("chrome-error://")) return;
+    void tab.page
+      .title()
+      .catch(() => "")
+      .then((title) => {
+        if (tab.closing || tab.loadError || tab.loading || tab.page.url() !== url) return;
+        report(tab, {
+          _tag: "Success",
+          url: ServerBrowserPage.withoutDataPayload(url).slice(0, 2048),
+          title: truncatePreviewTitle(title),
+        });
+      });
   };
 
   const reportLiveTabs = () => {
@@ -1389,6 +1450,8 @@ const make = Effect.gen(function* () {
       navigationGeneration: 0,
       stoppedGeneration: null,
       titleWatch: null,
+      pageColorWatch: null,
+      pageColor: null,
       lastReport: null,
       abortedNavigation: null,
       captureLock: Promise.resolve(),
@@ -1409,8 +1472,9 @@ const make = Effect.gen(function* () {
     // precedes this override, so its Sec-CH-UA brands still name HeadlessChrome.
     if (!desktop) await contextsProvider.presentAsChrome(cdp, host);
     if (!desktop) await recordCopies(cdp);
-    cdp.on("Runtime.bindingCalled", ({ name, executionContextId }) => {
+    cdp.on("Runtime.bindingCalled", ({ name, executionContextId, payload }) => {
       if (name === TITLE_BINDING) return titleChanged(tab, executionContextId);
+      if (name === PAGE_COLOR_BINDING) return pageColorChanged(tab, executionContextId, payload);
     });
     if (!desktop) {
       await page.setViewportSize(fixedViewportSize(tab.setting) ?? UNATTACHED_FILL_VIEWPORT);
@@ -1493,6 +1557,8 @@ const make = Effect.gen(function* () {
         settleStoppedNavigation(tab, tab.navigationGeneration);
         return;
       }
+      tab.pageColor = null;
+      tab.pageColorWatch = null;
       report(tab, {
         _tag: "Loading",
         url: ServerBrowserPage.withoutDataPayload(request.url()).slice(0, 2048),

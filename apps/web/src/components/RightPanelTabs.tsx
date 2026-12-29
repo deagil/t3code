@@ -92,6 +92,10 @@ import {
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
+import {
+  previewPageTabChromeStyle,
+  previewPageToolbarChromeStyle,
+} from "~/browser/previewPageChromeStyle";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
@@ -702,6 +706,20 @@ function sameOrigin(left: string, right: string): boolean {
   }
 }
 
+function previewPageColorOf(
+  surface: RightPanelSurface | undefined,
+  sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
+  desktopByTabId: Readonly<Record<string, DesktopPreviewOverlay>>,
+): string | null {
+  if (surface?.kind !== "preview" || !surface.resourceId) return null;
+  const snapshot = sessions[surface.resourceId];
+  if (!snapshot || snapshot.navStatus._tag !== "Success") return null;
+  const overlay = desktopByTabId[snapshot.tabId];
+  if (overlay?.pageColor) return overlay.pageColor;
+  if (overlay && overlay.navStatus._tag !== "Success") return null;
+  return snapshot.pageColor ?? null;
+}
+
 function previewFaviconOf(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
@@ -1131,6 +1149,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
+  const pageColor = previewPageColorOf(focusedSurface, props.previewSessions, props.desktopByTabId);
+  const tabChromeStyle = pageColor ? previewPageTabChromeStyle(pageColor) : undefined;
+  const toolbarChromeStyle = pageColor ? previewPageToolbarChromeStyle(pageColor) : undefined;
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
@@ -1617,6 +1638,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           shape={RIGHT_PANEL_SEAM_SHAPE}
           motion={false}
           classNames={{ list: "ps-0!" }}
+          {...(tabChromeStyle ? { style: tabChromeStyle } : {})}
           className={cn(
             "flex min-h-0 flex-1 flex-col",
             "[--seam-surface:var(--right-panel-surface)] [--seam-bar:var(--background)] [--seam-border:var(--border)] [--seam-border-width:1px]",
@@ -1713,8 +1735,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           </TabList>
           {/* Positioned for the document panels kept behind the selected tab. */}
           <div
-            className="relative m-px flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-background [--background:var(--right-panel-surface)] [--terminal-background:var(--right-panel-surface)]"
+            className="relative m-px flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-background [--background:var(--right-panel-surface)] [--terminal-background:var(--right-panel-surface)] transition-[background-color,color] duration-200"
             data-right-panel-surface-content
+            {...(toolbarChromeStyle ? { style: toolbarChromeStyle } : {})}
           >
             {props.activeSurfaceId === null ? (
               <RightPanelEmptyState

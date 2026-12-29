@@ -57,6 +57,7 @@ export function usePreviewBridge(input: {
   const lastReportedUrl = useRef<string | null>(null);
   const lastReportedKind = useRef<DesktopPreviewTabState["navStatus"]["kind"] | null>(null);
   const lastReportedTitle = useRef<string | null>(null);
+  const lastReportedPageColor = useRef<string | null>(null);
   const lastDesktopNavStatus = useRef<DesktopPreviewTabState["navStatus"] | null>(null);
   const captureActivity = useRef<ReturnType<typeof createCaptureActivity> | null>(null);
   const handleStateChange = useEffectEvent(
@@ -78,11 +79,13 @@ export function usePreviewBridge(input: {
         lastReportedUrl: lastReportedUrl.current,
         lastReportedKind: lastReportedKind.current,
         lastReportedTitle: lastReportedTitle.current,
+        lastReportedPageColor: lastReportedPageColor.current,
       });
       if (!reported || serverDriven) return;
       lastReportedUrl.current = reported.lastReportedUrl;
       lastReportedKind.current = reported.lastReportedKind;
       lastReportedTitle.current = reported.lastReportedTitle;
+      lastReportedPageColor.current = reported.lastReportedPageColor;
       void reportStatus({
         environmentId: stableThreadRef.environmentId,
         input: reported.input,
@@ -95,6 +98,7 @@ export function usePreviewBridge(input: {
     lastReportedUrl.current = null;
     lastReportedKind.current = null;
     lastReportedTitle.current = null;
+    lastReportedPageColor.current = null;
     lastDesktopNavStatus.current = null;
     const activity = createCaptureActivity(runtimeTabId);
     captureActivity.current = activity;
@@ -158,6 +162,7 @@ export function projectDesktopState(state: DesktopPreviewTabState): DesktopPrevi
     controller: state.controller,
     viewerSize: state.viewerSize,
     favicon: state.favicon && originOf(state.favicon.pageUrl) === navOrigin ? state.favicon : null,
+    pageColor: state.pageColor ?? null,
   };
 }
 
@@ -168,21 +173,33 @@ export function buildReportInput(args: {
   readonly lastReportedUrl: string | null;
   readonly lastReportedKind: DesktopPreviewTabState["navStatus"]["kind"] | null;
   readonly lastReportedTitle: string | null;
+  readonly lastReportedPageColor: string | null;
 }): {
   readonly input: PreviewReportStatusInput;
   readonly lastReportedUrl: string;
   readonly lastReportedKind: DesktopPreviewTabState["navStatus"]["kind"];
   readonly lastReportedTitle: string;
+  readonly lastReportedPageColor: string | null;
 } | null {
-  const { threadId, tabId, state, lastReportedUrl, lastReportedKind, lastReportedTitle } = args;
+  const {
+    threadId,
+    tabId,
+    state,
+    lastReportedUrl,
+    lastReportedKind,
+    lastReportedTitle,
+    lastReportedPageColor,
+  } = args;
   const status = state.navStatus;
   if (status.kind === "Idle") return null;
 
+  const pageColor = status.kind === "Success" ? (state.pageColor ?? null) : null;
   const sameAsLast =
     status.kind !== "LoadFailed" &&
     status.kind === lastReportedKind &&
     status.url === lastReportedUrl &&
-    status.title === lastReportedTitle;
+    status.title === lastReportedTitle &&
+    pageColor === lastReportedPageColor;
   if (sameAsLast) return null;
 
   const base = {
@@ -195,9 +212,11 @@ export function buildReportInput(args: {
     input: {
       ...base,
       navStatus: projectDesktopNavStatus({ ...status, title: truncatePreviewTitle(status.title) }),
+      pageColor,
     },
     lastReportedUrl: status.url,
     lastReportedKind: status.kind,
     lastReportedTitle: status.title,
+    lastReportedPageColor: pageColor,
   };
 }

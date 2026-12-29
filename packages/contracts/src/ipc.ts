@@ -641,6 +641,8 @@ export interface DesktopPreviewTabState {
   /** A streamed viewer's panel size, which a fill tab takes while no desktop window shows it. */
   viewerSize: { readonly width: number; readonly height: number } | null;
   favicon?: DesktopPreviewFavicon;
+  /** Opaque `#rrggbb` from the page's theme-color or the content at the top of the viewport. */
+  pageColor?: string;
   updatedAt: string;
 }
 

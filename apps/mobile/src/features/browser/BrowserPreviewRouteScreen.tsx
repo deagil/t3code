@@ -117,6 +117,7 @@ function BrowserPreviewScreen({
   };
   const live = (focused && foreground) || pictureInPicture.active;
 
+  const pageColor = tab?.navStatus._tag === "Success" ? (tab.pageColor ?? null) : null;
   const ready = streaming && canControl;
   const command: PreviewStreamRef["command"] = (input) => streamRef.current?.command(input);
   const showPictureInPicture =
@@ -129,7 +130,10 @@ function BrowserPreviewScreen({
     // The route spans the Duo's rail, so the screen insets its own sides.
     <SafeAreaView
       edges={["left", "right"]}
-      style={{ flex: 1, backgroundColor: themeVariables["--color-sheet-solid"] }}
+      style={{
+        flex: 1,
+        backgroundColor: pageColor ?? themeVariables["--color-sheet-solid"],
+      }}
     >
       <BrowserChrome
         key={tab ? `address:${tab.tabId}` : "address"}
@@ -138,6 +142,7 @@ function BrowserPreviewScreen({
           url: tab ? browserTabUrl(tab) : "",
           editable: ready,
           canGoBack: ready && (tab?.canGoBack ?? false),
+          pageColor,
           onClose,
           onBack: () => command({ type: "history", delta: -1 }),
           onReload: () => command({ type: "reload" }),

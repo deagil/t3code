@@ -45,6 +45,7 @@ class T3TunnelWebView(context: Context, appContext: AppContext) : ExpoView(conte
   private var loading = false
   private var environmentId: String? = null
   private var reportedScrollY = 0f
+  private var lastPageColor = ""
 
   fun setEnvironment(environmentId: String) {
     if (environmentId == this.environmentId) return
@@ -63,9 +64,15 @@ class T3TunnelWebView(context: Context, appContext: AppContext) : ExpoView(conte
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
     webView.webViewClient = object : WebViewClient() {
-      override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = report(true)
+      override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        lastPageColor = ""
+        report(true)
+      }
 
-      override fun onPageFinished(view: WebView, url: String?) = report(false)
+      override fun onPageFinished(view: WebView, url: String?) {
+        samplePageColor(view)
+        report(false)
+      }
 
       override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) =
         report(null)
@@ -109,6 +116,59 @@ class T3TunnelWebView(context: Context, appContext: AppContext) : ExpoView(conte
     onPageScroll(mapOf("y" to y))
   }
 
+  private fun samplePageColor(view: WebView) {
+    val script =
+      """
+      (function(){
+        var m = document.querySelector('meta[name="theme-color"]');
+        var c = m && m.getAttribute('content');
+        if (!c) {
+          var x = Math.max(0, Math.floor(innerWidth / 2));
+          var stack = document.elementsFromPoint ? document.elementsFromPoint(x, 1) : [];
+          for (var i = 0; i < stack.length; i++) {
+            var bg = getComputedStyle(stack[i]).backgroundColor;
+            if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') { c = bg; break; }
+          }
+          if (!c) {
+            var el = document.elementFromPoint(x, 1) || document.body || document.documentElement;
+            while (el) {
+              var fallback = getComputedStyle(el).backgroundColor;
+              if (fallback && fallback !== 'transparent' && fallback !== 'rgba(0, 0, 0, 0)') { c = fallback; break; }
+              el = el.parentElement;
+            }
+          }
+        }
+        if (!c) return '';
+        var canvas = document.createElement('canvas');
+        var ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#000000';
+          ctx.fillStyle = c;
+          if (ctx.fillStyle) return ctx.fillStyle;
+        }
+        return c;
+      })();
+      """.trimIndent()
+    view.evaluateJavascript(script) { raw ->
+      val hex = parseJsColorToHex(raw)
+      if (hex == lastPageColor) return@evaluateJavascript
+      lastPageColor = hex
+      report(null)
+    }
+  }
+
+  private fun parseJsColorToHex(raw: String?): String {
+    val cleaned = raw?.trim()?.removeSurrounding("\"")?.trim() ?: return ""
+    if (cleaned.startsWith("#") && cleaned.length == 7) return cleaned.lowercase()
+    val match = RGB_RE.matchEntire(cleaned) ?: return ""
+    val red = match.groupValues[1].toIntOrNull()?.coerceIn(0, 255) ?: return ""
+    val green = match.groupValues[2].toIntOrNull()?.coerceIn(0, 255) ?: return ""
+    val blue = match.groupValues[3].toIntOrNull()?.coerceIn(0, 255) ?: return ""
+    val alpha = match.groupValues.getOrNull(4)?.toDoubleOrNull()
+    if (alpha != null && alpha < 0.5) return ""
+    return String.format("#%02x%02x%02x", red, green, blue)
+  }
+
   private fun report(nowLoading: Boolean?) {
     val webView = webView ?: return
     if (nowLoading != null) loading = nowLoading
@@ -118,7 +178,8 @@ class T3TunnelWebView(context: Context, appContext: AppContext) : ExpoView(conte
         "title" to (webView.title ?: ""),
         "loading" to loading,
         "canGoBack" to webView.canGoBack(),
-        "canGoForward" to webView.canGoForward()
+        "canGoForward" to webView.canGoForward(),
+        "pageColor" to lastPageColor
       )
     )
   }
@@ -199,5 +260,7 @@ class T3TunnelWebView(context: Context, appContext: AppContext) : ExpoView(conte
 
   private companion object {
     const val SCROLL_STEP_DP = 24f
+    val RGB_RE =
+      Regex("^rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)$")
   }
 }

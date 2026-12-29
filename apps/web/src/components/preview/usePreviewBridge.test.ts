@@ -39,21 +39,22 @@ describe("buildReportInput", () => {
       lastReportedUrl: null as string | null,
       lastReportedKind: null as DesktopPreviewTabState["navStatus"]["kind"] | null,
       lastReportedTitle: null as string | null,
+      lastReportedPageColor: null as string | null,
     };
     const report = (nextState: DesktopPreviewTabState) => {
       const result = buildReportInput({ threadId, tabId, state: nextState, ...lastReport });
       if (result) {
         lastReport = result;
       }
-      return result?.input.navStatus ?? null;
+      return result?.input ?? null;
     };
 
     const loaded = state({ kind: "Success", url, title: "Original title" });
-    expect(report(loaded)).toEqual({ _tag: "Success", url, title: "Original title" });
+    expect(report(loaded)?.navStatus).toEqual({ _tag: "Success", url, title: "Original title" });
     expect(report(loaded)).toBeNull();
 
     const retitled = state({ kind: "Success", url, title: "Updated title" });
-    expect(report(retitled)).toEqual({ _tag: "Success", url, title: "Updated title" });
+    expect(report(retitled)?.navStatus).toEqual({ _tag: "Success", url, title: "Updated title" });
     expect(
       report({
         ...retitled,
@@ -62,5 +63,8 @@ describe("buildReportInput", () => {
         updatedAt: "2026-08-09T00:00:01.000Z",
       }),
     ).toBeNull();
+
+    expect(report({ ...retitled, pageColor: "#4a154b" })?.pageColor).toBe("#4a154b");
+    expect(report({ ...retitled, pageColor: "#4a154b" })).toBeNull();
   });
 });

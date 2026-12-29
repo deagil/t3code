@@ -107,7 +107,9 @@ it.layer(layer)("PreviewManager", (it) => {
         navStatus: { _tag: "Success", url: "http://localhost:5173/ready", title: "Ready" },
         canGoBack: true,
         canGoForward: false,
+        pageColor: "#4a154b",
       });
+      expect((yield* manager.list({ threadId })).sessions[0]?.pageColor).toBe("#4a154b");
 
       const events = yield* collector.drain;
       const listed = yield* manager.list({ threadId });

@@ -87,7 +87,8 @@ export function BrowserPreviewScreen(props?: {
   const command: PreviewStreamRef["command"] = (input) => streamRef.current?.command(input);
   const showPictureInPicture =
     pictureInPicture.supported && (pictureInPicture.active || pdfUri === null);
-  const { ink, scheme } = browserInk(theme.sheet);
+  const pageColor = tab?.navStatus._tag === "Success" ? (tab.pageColor ?? null) : null;
+  const { ink, scheme } = browserInk(pageColor || theme.sheet);
 
   return (
     <BrowserChrome
@@ -108,6 +109,7 @@ export function BrowserPreviewScreen(props?: {
             );
           else command({ type: "navigate", url });
         },
+        pageColor,
         trailing: (
           <>
             {inspector !== undefined ? (

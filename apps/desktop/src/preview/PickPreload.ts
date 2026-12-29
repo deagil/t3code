@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- This isolated Electron preload does not run inside an Effect runtime.
 import { ipcRenderer } from "electron";
 import { matchesKeybindingShortcut, resolveEventKeys } from "@t3tools/shared/keybindingMatching";
+import { samplePreviewPageColor } from "@t3tools/shared/previewPageColor";
 import type {
   DesktopPreviewAnnotationTheme,
   DesktopPreviewAnnotationVoiceConfig,
@@ -44,6 +45,7 @@ import {
   HUMAN_INPUT_CHANNEL,
   POINTER_DOWN_HOST_CHANNEL,
   PAGE_UNHANDLED_SHORTCUT_CHANNEL,
+  PAGE_COLOR_CHANNEL,
   RECORDING_CURSOR_CHANNEL,
   RECORDING_POINTER_CHANNEL,
   RECORDING_KEY_CHANNEL,
@@ -2061,3 +2063,30 @@ ipcRenderer.on(ANNOTATION_THEME_CHANNEL, (_event, theme: DesktopPreviewAnnotatio
   activeSession?.applyTheme(theme);
 });
 ipcRenderer.on(CANCEL_PICK_CHANNEL, () => activeSession?.teardown(false));
+
+let lastPageColor = "";
+let pageColorFrame = 0;
+const reportPageColor = () => {
+  pageColorFrame = 0;
+  const next = samplePreviewPageColor(document, window) ?? "";
+  if (next === lastPageColor) return;
+  lastPageColor = next;
+  ipcRenderer.send(PAGE_COLOR_CHANNEL, next);
+};
+const schedulePageColor = () => {
+  if (pageColorFrame) return;
+  pageColorFrame = requestAnimationFrame(reportPageColor);
+};
+const startPageColorWatch = () => {
+  reportPageColor();
+  new MutationObserver(schedulePageColor).observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["content", "media", "name", "style", "class"],
+  });
+  window.addEventListener("scroll", schedulePageColor, { passive: true, capture: true });
+  window.addEventListener("resize", schedulePageColor);
+};
+if (document.documentElement) startPageColorWatch();
+else document.addEventListener("DOMContentLoaded", startPageColorWatch, { once: true });

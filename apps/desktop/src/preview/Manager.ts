@@ -28,6 +28,7 @@ import type { PreviewAutomationLoadError } from "@t3tools/contracts/previewAutom
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { matchesKeybindingShortcut, resolveEventKeys } from "@t3tools/shared/keybindings";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
+import { normalizePreviewPageColor } from "@t3tools/shared/previewPageColor";
 import { BrowserWindow, app, type Session, nativeImage, shell, webContents } from "electron";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -77,6 +78,7 @@ import {
   ELEMENT_PICKED_CHANNEL,
   HUMAN_INPUT_CHANNEL,
   PAGE_UNHANDLED_SHORTCUT_CHANNEL,
+  PAGE_COLOR_CHANNEL,
   RECORDING_CURSOR_CHANNEL,
   RECORDING_INPUT_CHANNEL,
   RECORDING_CONTROLLER_CHANNEL,
@@ -117,6 +119,7 @@ export interface PreviewTabState {
   capturing: boolean;
   viewerSize: { readonly width: number; readonly height: number } | null;
   favicon?: DesktopPreviewFavicon;
+  pageColor?: string;
   serverTab?: { readonly threadId: string; readonly tabId: string };
   updatedAt: string;
 }
@@ -1402,7 +1405,63 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
     ) => {
       if (event.isMainFrame) leavingGuests.delete(wc.id);
-      if (event.isMainFrame && !event.isSameDocument) cancelFaviconCapture();
+      if (event.isMainFrame && !event.isSameDocument) {
+        cancelFaviconCapture();
+        runFork(clearPageColor());
+      }
+    };
+    const clearPageColor = Effect.fn("PreviewManager.clearPageColor")(function* () {
+      const updatedAt = yield* currentIso;
+      const next = yield* SynchronizedRef.modify(tabsRef, (tabs) => {
+        const current = tabs.get(tabId);
+        if (!current || current.pageColor === undefined) {
+          return [Option.none<PreviewTabState>(), tabs] as const;
+        }
+        const { pageColor: _pageColor, ...rest } = current;
+        const state: PreviewTabState = { ...rest, updatedAt };
+        return [
+          Option.some(state),
+          replaceMap(tabs, (copy) => {
+            copy.set(tabId, state);
+          }),
+        ] as const;
+      });
+      if (Option.isSome(next)) yield* emitIfCurrent(tabId, next.value);
+    });
+    const pageColorChanged = (_event: unknown, rawColor: unknown): void => {
+      const pageColor =
+        typeof rawColor === "string" && rawColor.length > 0
+          ? normalizePreviewPageColor(rawColor)
+          : null;
+      runFork(
+        Effect.gen(function* () {
+          const updatedAt = yield* currentIso;
+          const next = yield* SynchronizedRef.modify(tabsRef, (tabs) => {
+            const current = tabs.get(tabId);
+            if (
+              !current ||
+              current.webContentsId !== wc.id ||
+              webContents.fromId(wc.id) !== wc ||
+              (current.pageColor ?? null) === pageColor
+            ) {
+              return [Option.none<PreviewTabState>(), tabs] as const;
+            }
+            const { pageColor: _pageColor, ...rest } = current;
+            const state: PreviewTabState = {
+              ...rest,
+              ...(pageColor === null ? {} : { pageColor }),
+              updatedAt,
+            };
+            return [
+              Option.some(state),
+              replaceMap(tabs, (copy) => {
+                copy.set(tabId, state);
+              }),
+            ] as const;
+          });
+          if (Option.isSome(next)) yield* emitIfCurrent(tabId, next.value);
+        }),
+      );
     };
     // Electron drops a blocked unload unless this prevents the default before it returns, so the
     // box is synchronous. Only for this window's own toolbar: a viewer or agent is asked by the server.
@@ -1828,6 +1887,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         wc.ipc.off(HUMAN_INPUT_CHANNEL, humanInput);
         wc.ipc.off(RECORDING_INPUT_CHANNEL, recordingInput);
         wc.ipc.off(PAGE_UNHANDLED_SHORTCUT_CHANNEL, pageUnhandledShortcut);
+        wc.ipc.off(PAGE_COLOR_CHANNEL, pageColorChanged);
         detachPasskeys();
       }).pipe(Effect.ignore),
     );
@@ -1849,6 +1909,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         wc.ipc.on(HUMAN_INPUT_CHANNEL, humanInput);
         wc.ipc.on(RECORDING_INPUT_CHANNEL, recordingInput);
         wc.ipc.on(PAGE_UNHANDLED_SHORTCUT_CHANNEL, pageUnhandledShortcut);
+        wc.ipc.on(PAGE_COLOR_CHANNEL, pageColorChanged);
         detachPasskeys = passkeys.attachGuest(wc);
         wc.setWindowOpenHandler((details) => {
           const action = previewWindowOpenAction(details);

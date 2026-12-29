@@ -124,6 +124,7 @@ function makeSession(viewport: { width: number; height: number }) {
         const worldContexts: Record<string, number> = {
           "t3-preview-viewport": 9,
           "t3-preview-title": 11,
+          "t3-preview-page-color": 13,
           "t3-preview": 1,
         };
         return {

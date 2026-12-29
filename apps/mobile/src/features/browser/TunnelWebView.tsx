@@ -17,7 +17,7 @@ export interface TunnelNavigation {
   readonly loading: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
-  /** iOS only: the page's theme-color, else its background, as #rrggbb; empty when unknown. */
+  /** The page's theme-color, else its background, as #rrggbb; empty when unknown. */
   readonly pageColor?: string;
 }
 

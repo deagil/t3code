@@ -47,8 +47,9 @@ function applyEvent(current: ThreadPreviewTabs, event: PreviewEvent): ThreadPrev
   } else if (event.type === "failed") {
     const existing = sessions[index];
     if (existing) {
+      const { pageColor: _pageColor, ...existingWithoutPageColor } = existing;
       sessions[index] = {
-        ...existing,
+        ...existingWithoutPageColor,
         navStatus: {
           _tag: "LoadFailed",
           url: event.url,

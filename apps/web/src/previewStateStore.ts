@@ -26,6 +26,7 @@ export interface DesktopPreviewOverlay {
   controller: "human" | "agent" | "none";
   viewerSize: { readonly width: number; readonly height: number } | null;
   favicon: DesktopPreviewFavicon | null;
+  pageColor?: string | null;
 }
 
 export interface ThreadPreviewState {
@@ -214,8 +215,9 @@ export function applyPreviewServerEvent(ref: ScopedThreadRef, event: PreviewEven
         case "failed": {
           const existing = current.sessions[event.tabId];
           if (!existing) return current;
+          const { pageColor: _pageColor, ...existingWithoutPageColor } = existing;
           const failedSnapshot = {
-            ...existing,
+            ...existingWithoutPageColor,
             navStatus: {
               _tag: "LoadFailed" as const,
               url: event.url,
@@ -420,7 +422,8 @@ function isPreviewStateEqual(
       previous.viewerSize?.height === next.viewerSize?.height &&
       previous.favicon?.dataUrl === next.favicon?.dataUrl &&
       previous.favicon?.pageUrl === next.favicon?.pageUrl &&
-      previous.favicon?.capturedAt === next.favicon?.capturedAt)
+      previous.favicon?.capturedAt === next.favicon?.capturedAt &&
+      previous.pageColor === next.pageColor)
   );
 }
 
