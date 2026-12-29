@@ -190,6 +190,45 @@ const recordingFileExtension = (mimeType: string): string => {
   return extension || "video";
 };
 
+const captureThreadLabel = (threadTitle: string | undefined): string => {
+  const cleaned = (threadTitle ?? "")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+/, "")
+    .slice(0, 60)
+    .replace(/[.\s]+$/g, "");
+  return cleaned.length > 0 ? cleaned : "Thread";
+};
+
+const userCaptureFileName = (
+  kind: "Screenshot" | "Recording",
+  threadTitle: string | undefined,
+  extension: string,
+  millis: number,
+  attempt: number,
+  platform: NodeJS.Platform,
+): string => {
+  const parts = DateTime.toParts(
+    DateTime.setZone(DateTime.makeUnsafe(millis), DateTime.zoneMakeLocal()),
+  );
+  const pad = (value: number) => value.toString().padStart(2, "0");
+  // Windows rejects ":" in file names. macOS stores it, but Finder shows that character as "/".
+  const timeSeparator = platform === "win32" || platform === "darwin" ? "." : ":";
+  // Date and 24-hour time lead so sorting by name is also sorting by capture time.
+  const stamp = `${parts.year}-${pad(parts.month)}-${pad(parts.day)} ${pad(parts.hour)}${timeSeparator}${pad(parts.minute)}`;
+  const collision = attempt === 0 ? "" : `-${attempt}`;
+  return `${stamp}${collision} ${captureThreadLabel(threadTitle)} ${kind}.${extension}`;
+};
+
+const isAlreadyExists = (cause: unknown): boolean => {
+  if (typeof cause !== "object" || cause === null) return false;
+  if ("code" in cause && cause.code === "EEXIST") return true;
+  if (!("reason" in cause) || typeof cause.reason !== "object" || cause.reason === null)
+    return false;
+  return "_tag" in cause.reason && cause.reason._tag === "AlreadyExists";
+};
+
 const artifactSiteSlug = (rawUrl: string): string => {
   try {
     const url = new URL(rawUrl);
@@ -605,6 +644,43 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         }
       }),
     );
+
+  const writeDesktopCapture = Effect.fn("PreviewManager.writeDesktopCapture")(function* (
+    id: string,
+    kind: "Screenshot" | "Recording",
+    threadTitle: string | undefined,
+    extension: string,
+    data: Uint8Array,
+    millis: number,
+    errorContext: PreviewOperationContext,
+  ) {
+    const directory = app.getPath("desktop");
+    yield* fileSystem
+      .makeDirectory(directory, { recursive: true })
+      .pipe(
+        Effect.mapError(
+          (cause) => new PreviewOperationError({ ...errorContext, artifactPath: directory, cause }),
+        ),
+      );
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const artifactPath = path.join(
+        directory,
+        userCaptureFileName(kind, threadTitle, extension, millis, attempt, hostPlatform),
+      );
+      const written = yield* writeSavedArtifact(id, data, { ...errorContext, artifactPath }).pipe(
+        Effect.as(artifactPath),
+        Effect.catchIf(
+          (error) => isAlreadyExists(error.cause),
+          () => Effect.succeed(null),
+        ),
+      );
+      if (written !== null) return written;
+    }
+    return yield* new PreviewOperationError({
+      ...errorContext,
+      cause: new Error("Could not find a free desktop file name."),
+    });
+  });
 
   let forwardedShortcuts: ReadonlyArray<PreviewForwardedShortcut> = [];
   const annotationThemeRef = yield* Ref.make(DEFAULT_ANNOTATION_THEME);
@@ -2906,6 +2982,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const saveScreenshot = Effect.fn("PreviewManager.saveScreenshot")(function* (
     tabId: string,
     data: Uint8Array,
+    threadTitle?: string,
   ) {
     if (
       data.byteLength < 8 ||
@@ -2918,38 +2995,26 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return yield* new PreviewOperationError({
         operation: "saveScreenshot.png",
         tabId,
-        cause: new Error("Portrait screenshots must be PNG images."),
+        cause: new Error("Screenshots must be PNG images."),
       });
     }
     const wc = yield* requireWebContents(tabId);
     const [createdAt, millis] = yield* Effect.all([currentIso, currentMillis]);
     const uuid = yield* random.uuidV4();
-    const id = `browser-portrait-${artifactSiteSlug(wc.getURL())}-${millis.toString(36)}-${uuid.slice(0, 8)}`;
-    const desktopDirectory = app.getPath("desktop");
-    const stem = `Portrait ${artifactSiteSlug(wc.getURL()) || "screenshot"}`;
-    let artifactPath = path.join(desktopDirectory, `${stem}.png`);
-    for (let attempt = 1; attempt < 100; attempt += 1) {
-      const taken = yield* fileSystem.exists(artifactPath).pipe(
-        Effect.mapError(
-          (cause) =>
-            new PreviewOperationError({
-              operation: "saveScreenshot.writeFile",
-              tabId,
-              webContentsId: wc.id,
-              artifactPath,
-              cause,
-            }),
-        ),
-      );
-      if (!taken) break;
-      artifactPath = path.join(desktopDirectory, `${stem} (${attempt}).png`);
-    }
-    yield* writeSavedArtifact(id, data, {
-      operation: "saveScreenshot.writeFile",
-      tabId,
-      webContentsId: wc.id,
-      artifactPath,
-    });
+    const id = `browser-screenshot-${artifactSiteSlug(wc.getURL())}-${millis.toString(36)}-${uuid.slice(0, 8)}`;
+    const artifactPath = yield* writeDesktopCapture(
+      id,
+      "Screenshot",
+      threadTitle,
+      "png",
+      data,
+      millis,
+      {
+        operation: "saveScreenshot.writeFile",
+        tabId,
+        webContentsId: wc.id,
+      },
+    );
     return {
       id,
       tabId,
@@ -3735,28 +3800,24 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     tabId: string,
     mimeType: string,
     data: Uint8Array,
+    threadTitle?: string,
   ) {
     const [createdAt, millis] = yield* Effect.all([currentIso, currentMillis]);
     const uuid = yield* random.uuidV4();
     const id = `browser-recording-${millis.toString(36)}-${uuid.slice(0, 8)}`;
     const extension = recordingFileExtension(mimeType);
-    const artifactPath = path.join(resolvedArtifactDirectory, `${id}.${extension}`);
-    yield* fileSystem.makeDirectory(resolvedArtifactDirectory, { recursive: true }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new PreviewOperationError({
-            operation: "saveRecording.makeDirectory",
-            tabId,
-            artifactPath,
-            cause,
-          }),
-      ),
+    const artifactPath = yield* writeDesktopCapture(
+      id,
+      "Recording",
+      threadTitle,
+      extension,
+      data,
+      millis,
+      {
+        operation: "saveRecording.writeFile",
+        tabId,
+      },
     );
-    yield* writeSavedArtifact(id, data, {
-      operation: "saveRecording.writeFile",
-      tabId,
-      artifactPath,
-    });
     return {
       id,
       tabId,
@@ -4318,6 +4379,7 @@ export class PreviewManager extends Context.Service<
     readonly saveScreenshot: (
       tabId: string,
       data: Uint8Array,
+      threadTitle?: string,
     ) => Effect.Effect<DesktopPreviewScreenshotArtifact, PreviewManagerError>;
     readonly revealArtifact: (path: string) => Effect.Effect<void, PreviewManagerError>;
     readonly copyArtifactToClipboard: (path: string) => Effect.Effect<void, PreviewManagerError>;
@@ -4336,6 +4398,7 @@ export class PreviewManager extends Context.Service<
       tabId: string,
       mimeType: string,
       data: Uint8Array,
+      threadTitle?: string,
     ) => Effect.Effect<DesktopPreviewRecordingArtifact, PreviewManagerError>;
     readonly subscribeStateChanges: (listener: Listener) => Effect.Effect<void, never, Scope.Scope>;
     readonly subscribePointerEvents: (

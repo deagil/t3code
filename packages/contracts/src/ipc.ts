@@ -1100,11 +1100,13 @@ export const DesktopPreviewRecordingSaveInputSchema = Schema.Struct({
   tabId: DesktopPreviewTabIdSchema,
   mimeType: Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
   data: Schema.Uint8Array,
+  threadTitle: Schema.optional(Schema.String),
 });
 
 export const DesktopPreviewScreenshotSaveInputSchema = Schema.Struct({
   tabId: DesktopPreviewTabIdSchema,
   data: Schema.Uint8Array,
+  threadTitle: Schema.optional(Schema.String),
 });
 
 export const DesktopMediaReadSchema = Schema.Struct({
@@ -1485,7 +1487,11 @@ export interface DesktopPreviewBridge {
     tabId: string,
   ) => Promise<DesktopPreviewScreenshotArtifact | PreviewCaptureFailureEncoded>;
   captureScreenshotPng: (tabId: string) => Promise<Uint8Array | PreviewCaptureFailureEncoded>;
-  saveScreenshot: (tabId: string, data: Uint8Array) => Promise<DesktopPreviewScreenshotArtifact>;
+  saveScreenshot: (
+    tabId: string,
+    data: Uint8Array,
+    threadTitle?: string,
+  ) => Promise<DesktopPreviewScreenshotArtifact>;
   revealArtifact: (path: string) => Promise<void>;
   copyArtifactToClipboard: (path: string) => Promise<void>;
   /** Reads a capture this app saved, by its artifact id; rejects files over `maxBytes`. */
@@ -1502,6 +1508,7 @@ export interface DesktopPreviewBridge {
       tabId: string,
       mimeType: string,
       data: Uint8Array,
+      threadTitle?: string,
     ) => Promise<DesktopPreviewRecordingArtifact>;
   };
   onStateChange: (listener: (tabId: string, state: DesktopPreviewTabState) => void) => () => void;

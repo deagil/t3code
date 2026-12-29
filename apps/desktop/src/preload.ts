@@ -552,8 +552,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.invoke(IpcChannels.PREVIEW_CAPTURE_SCREENSHOT_CHANNEL, { tabId }),
     captureScreenshotPng: (tabId) =>
       ipcRenderer.invoke(IpcChannels.PREVIEW_CAPTURE_SCREENSHOT_PNG_CHANNEL, { tabId }),
-    saveScreenshot: (tabId, data) =>
-      ipcRenderer.invoke(IpcChannels.PREVIEW_SAVE_SCREENSHOT_CHANNEL, { tabId, data }),
+    saveScreenshot: (tabId, data, threadTitle) =>
+      ipcRenderer.invoke(IpcChannels.PREVIEW_SAVE_SCREENSHOT_CHANNEL, { tabId, data, threadTitle }),
     revealArtifact: (path) =>
       ipcRenderer.invoke(IpcChannels.PREVIEW_REVEAL_ARTIFACT_CHANNEL, { path }),
     copyArtifactToClipboard: (path) =>
@@ -580,11 +580,12 @@ contextBridge.exposeInMainWorld("desktopBridge", {
         ipcRenderer.invoke(IpcChannels.PREVIEW_RECORDING_START_CHANNEL, { tabId }),
       stopScreencast: (tabId) =>
         ipcRenderer.invoke(IpcChannels.PREVIEW_RECORDING_STOP_CHANNEL, { tabId }),
-      save: (tabId, mimeType, data) =>
+      save: (tabId, mimeType, data, threadTitle) =>
         ipcRenderer.invoke(IpcChannels.PREVIEW_RECORDING_SAVE_CHANNEL, {
           tabId,
           mimeType,
           data,
+          threadTitle,
         }),
     },
     onStateChange: (listener) => {

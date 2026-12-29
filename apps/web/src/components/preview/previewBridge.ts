@@ -49,51 +49,25 @@ export const previewBridge = nativePreviewBridge
         }
         return unwrapPreviewCaptureResult(await nativePreviewBridge.captureScreenshotPng(tabId));
       },
-      saveScreenshot: async (tabId: string, data: Uint8Array) => {
+      canSaveUserCapture: typeof nativePreviewBridge.saveScreenshot === "function",
+      saveScreenshot: async (tabId: string, data: Uint8Array, threadTitle?: string) => {
         if (typeof nativePreviewBridge.saveScreenshot === "function") {
-          return nativePreviewBridge.saveScreenshot(tabId, data);
+          return nativePreviewBridge.saveScreenshot(tabId, data, threadTitle);
         }
-        const copy = new Uint8Array(data.byteLength);
-        copy.set(data);
-        const blob = new Blob([copy], { type: "image/png" });
-        const picker = (
-          window as Window & {
-            showSaveFilePicker?: (options: {
-              suggestedName: string;
-              startIn: "desktop";
-              types: Array<{ description: string; accept: Record<string, Array<string>> }>;
-            }) => Promise<{
-              createWritable: () => Promise<{
-                write: (data: Blob) => Promise<void>;
-                close: () => Promise<void>;
-              }>;
-            }>;
-          }
-        ).showSaveFilePicker;
-        if (picker) {
-          const handle = await picker({
-            suggestedName: "Portrait screenshot.png",
-            startIn: "desktop",
-            types: [{ description: "PNG", accept: { "image/png": [".png"] } }],
-          });
-          const writable = await handle.createWritable();
-          await writable.write(blob);
-          await writable.close();
-        } else {
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = "Portrait screenshot.png";
-          link.click();
-          URL.revokeObjectURL(url);
-        }
-        return {
-          id: "portrait-desktop",
+        // Older desktop builds can persist renderer bytes only through recording.save.
+        const saved = await nativePreviewBridge.recording.save(
           tabId,
-          path: "",
+          "image/png",
+          data,
+          threadTitle,
+        );
+        return {
+          id: saved.id,
+          tabId: saved.tabId,
+          path: saved.path,
           mimeType: "image/png" as const,
-          sizeBytes: data.byteLength,
-          createdAt: new Date().toISOString(),
+          sizeBytes: saved.sizeBytes,
+          createdAt: saved.createdAt,
         };
       },
       recording: {

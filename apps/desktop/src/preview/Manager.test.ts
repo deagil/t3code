@@ -9,6 +9,7 @@ import type {
   PreviewAnnotationPayload,
   PreviewAnnotationRect,
 } from "@t3tools/contracts/ipc";
+import { app } from "electron";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
 import * as Cause from "effect/Cause";
@@ -580,6 +581,7 @@ describe("PreviewManager", () => {
     writeClipboard.mockClear();
     createFromPath.mockClear();
     webviewSend.mockClear();
+    vi.mocked(app.getPath).mockReset();
   });
 
   effectIt.effect.each([
@@ -2566,6 +2568,9 @@ describe("PreviewManager", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-preview-artifacts-test-" });
+        const desktop = `${dir}/desktop`;
+        yield* fs.makeDirectory(desktop);
+        vi.mocked(app.getPath).mockReturnValue(desktop);
         return yield* Effect.gen(function* () {
           const manager = yield* PreviewManager.PreviewManager;
           return yield* use(manager, dir, fs);
@@ -2588,6 +2593,40 @@ describe("PreviewManager", () => {
             : undefined;
         }),
       );
+
+    effectIt.effect("saves user screenshots and recordings to the desktop", () =>
+      withArtifactManager((manager, dir) =>
+        Effect.gen(function* () {
+          yield* TestClock.setTime(Date.parse("2026-12-29T15:57:00.000Z"));
+          yield* setupStill(manager);
+          const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+          const first = yield* manager.saveScreenshot("tab_still", png, "Fix login redirect");
+          const second = yield* manager.saveScreenshot("tab_still", png, "Fix login redirect");
+          const recording = yield* manager.saveRecording(
+            "tab_recording",
+            "video/webm",
+            new Uint8Array([1, 2, 3]),
+            "Fix login redirect",
+          );
+
+          expect(first.path.startsWith(`${dir}/desktop/`)).toBe(true);
+          expect(first.path).toMatch(
+            /\/\d{4}-\d{2}-\d{2} \d{2}\.\d{2} Fix login redirect Screenshot\.png$/,
+          );
+          expect(second.path).toBe(first.path.replace(/(\d{2}\.\d{2}) /, "$1-1 "));
+          expect(recording.path).toMatch(
+            /\/\d{4}-\d{2}-\d{2} \d{2}\.\d{2} Fix login redirect Recording\.webm$/,
+          );
+          expect(first.path < second.path).toBe(true);
+          expect(yield* manager.readArtifact(first.id, 1024)).toEqual(png);
+          expect(yield* manager.readArtifact(recording.id, 1024)).toEqual(
+            new Uint8Array([1, 2, 3]),
+          );
+          yield* manager.revealArtifact(recording.path);
+          expect(showItemInFolder).toHaveBeenCalledWith(recording.path);
+        }),
+      ),
+    );
 
     effectIt.effect("reads saved screenshots and recordings back by id, repeatedly", () =>
       withArtifactManager((manager) =>
@@ -2629,7 +2668,8 @@ describe("PreviewManager", () => {
             _tag: "PreviewArtifactUnavailableError",
           });
 
-          const moved = yield* manager.saveRecording("tab_b", "video/webm", new Uint8Array([2]));
+          const still = yield* setupStill(manager);
+          const moved = yield* still.capture;
           const name = moved.path.slice(moved.path.lastIndexOf("/") + 1);
           yield* fs.writeFileString(`${outside}/${name}`, "secret");
           yield* fs.rename(`${dir}/artifacts`, `${dir}/artifacts-old`);

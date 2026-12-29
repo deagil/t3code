@@ -541,9 +541,13 @@ const saveScreenshot = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_SAVE_SCREENSHOT_CHANNEL,
   payload: DesktopPreviewScreenshotSaveInputSchema,
   result: DesktopPreviewScreenshotArtifactSchema,
-  handler: Effect.fn("desktop.ipc.preview.saveScreenshot")(function* ({ tabId, data }) {
+  handler: Effect.fn("desktop.ipc.preview.saveScreenshot")(function* ({
+    tabId,
+    data,
+    threadTitle,
+  }) {
     const manager = yield* PreviewManager.PreviewManager;
-    return yield* manager.saveScreenshot(tabId, data);
+    return yield* manager.saveScreenshot(tabId, data, threadTitle);
   }),
 });
 
@@ -581,9 +585,14 @@ const saveRecording = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_RECORDING_SAVE_CHANNEL,
   payload: DesktopPreviewRecordingSaveInputSchema,
   result: DesktopPreviewRecordingArtifactSchema,
-  handler: Effect.fn("desktop.ipc.preview.saveRecording")(function* ({ tabId, mimeType, data }) {
+  handler: Effect.fn("desktop.ipc.preview.saveRecording")(function* ({
+    tabId,
+    mimeType,
+    data,
+    threadTitle,
+  }) {
     const manager = yield* PreviewManager.PreviewManager;
-    return yield* manager.saveRecording(tabId, mimeType, data);
+    return yield* manager.saveRecording(tabId, mimeType, data, threadTitle);
   }),
 });
 
