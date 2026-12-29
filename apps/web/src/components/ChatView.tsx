@@ -4978,13 +4978,25 @@ export default function ChatView(props: ChatViewProps) {
           maximized={rightPanelMaximized}
           layoutControls={
             rightPanelOpen ? (
-              <div className="mr-px flex items-center gap-1">
-                <RightPanelMaximizeControl
-                  maximized={rightPanelMaximized}
-                  onToggle={toggleRightPanelMaximizedStable}
-                  shortcutLabel={rightPanelMaximizeShortcutLabel}
+              <div className="mr-px flex min-w-0 flex-1 items-center gap-1">
+                <PanelLayoutControls
+                  {...panelToggleControlProps}
+                  showRightPanelControl={false}
+                  showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
+                  showTerminalControl={!inlineRightPanelOwnsTitleBar}
                 />
-                {panelToggleControls}
+                <div className="ml-auto flex items-center gap-1">
+                  <RightPanelMaximizeControl
+                    maximized={rightPanelMaximized}
+                    onToggle={toggleRightPanelMaximizedStable}
+                    shortcutLabel={rightPanelMaximizeShortcutLabel}
+                  />
+                  <PanelLayoutControls
+                    {...panelToggleControlProps}
+                    showTerminalControl={false}
+                    showThreadPanelControl={false}
+                  />
+                </div>
               </div>
             ) : null
           }

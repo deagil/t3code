@@ -288,10 +288,10 @@ export function PreviewChromeRow({
 
         <div
           className={cn(
-            "group/address relative min-w-0 flex-1 rounded-(--control-radius) pe-0 transition-colors hover:bg-accent focus-within:bg-accent has-[[data-slot=menu-trigger][aria-expanded=true]]:bg-accent",
+            "group/address relative min-w-0 flex-1 rounded-(--control-radius) pe-0 transition-colors hover:bg-accent has-[[data-preview-url-input]:focus]:bg-accent has-[:focus-visible]:bg-accent has-[[data-slot=menu-trigger][aria-expanded=true]]:bg-accent",
             url.length > 0
-              ? "hover:pe-14 focus-within:pe-14 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-14 any-pointer-coarse:pe-14"
-              : "hover:pe-8 focus-within:pe-8 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-8 any-pointer-coarse:pe-8",
+              ? "hover:pe-14 has-[[data-preview-url-input]:focus]:pe-14 has-[:focus-visible]:pe-14 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-14 any-pointer-coarse:pe-14"
+              : "hover:pe-8 has-[[data-preview-url-input]:focus]:pe-8 has-[:focus-visible]:pe-8 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-8 any-pointer-coarse:pe-8",
           )}
         >
           <InputGroup variant="ghost" className="h-7">
@@ -367,7 +367,7 @@ export function PreviewChromeRow({
               ) : null}
             </div>
           ) : null}
-          <div className="pointer-events-none absolute inset-y-0 end-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/address:pointer-events-auto group-hover/address:opacity-100 group-focus-within/address:pointer-events-auto group-focus-within/address:opacity-100 group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:pointer-events-auto group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 [&_button:hover]:bg-background [&_button:focus-visible]:bg-background [&_button[aria-expanded=true]]:bg-background">
+          <div className="pointer-events-none absolute inset-y-0 end-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/address:pointer-events-auto group-hover/address:opacity-100 group-has-[[data-preview-url-input]:focus]/address:pointer-events-auto group-has-[[data-preview-url-input]:focus]/address:opacity-100 group-has-[:focus-visible]/address:pointer-events-auto group-has-[:focus-visible]/address:opacity-100 group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:pointer-events-auto group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 [&_button:hover]:bg-background [&_button:focus-visible]:bg-background [&_button[aria-expanded=true]]:bg-background">
             {url.length > 0 ? <CopyPreviewUrlButton url={url} /> : null}
             {addressActions}
           </div>

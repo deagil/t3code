@@ -41,6 +41,7 @@ export function FileExplorerPane({
     maxWidth,
     edge: "left",
   });
+  const canResize = resizable && maxWidth > minWidth;
 
   return (
     <aside
@@ -77,7 +78,7 @@ export function FileExplorerPane({
           : undefined
       }
     >
-      {resizable ? (
+      {canResize ? (
         <RightPanelResizeHandle
           handlers={handlers}
           label={resizeLabel ?? gt`Resize file explorer`}

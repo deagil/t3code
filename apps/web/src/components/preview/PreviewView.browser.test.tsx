@@ -382,7 +382,7 @@ describe("PreviewView", () => {
     mocks.idleServerTab = true;
     await using screen = await render(view());
     await userEvent.hover(page.getByRole("textbox", { name: "Search or enter URL" }));
-    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
+    await userEvent.click(page.getByRole("button", { name: "Settings" }));
     await expect
       .element(page.getByRole("menuitem", { name: "Open in Mini-Preview" }))
       .toHaveAttribute("aria-disabled", "true");
@@ -392,7 +392,7 @@ describe("PreviewView", () => {
     mocks.streamedServerTab = true;
     await screen.rerender(view());
     await userEvent.hover(page.getByRole("textbox", { name: "Search or enter URL" }));
-    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
+    await userEvent.click(page.getByRole("button", { name: "Settings" }));
     await expect
       .element(page.getByRole("menuitem", { name: "Open in Mini-Preview" }))
       .not.toHaveAttribute("aria-disabled", "true");

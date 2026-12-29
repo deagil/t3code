@@ -121,6 +121,7 @@ describe("rightPanelStore", () => {
       expect(await saved()).toEqual({
         "thread-A": ["file:src/a.ts"],
         "thread-B": ["files"],
+        "thread-C": [],
       });
 
       // Both tabs on one thread: the last change wins.
@@ -962,12 +963,12 @@ describe("rightPanelStore", () => {
     });
   });
 
-  it("closing the final terminal pane removes its surface and closes the panel", () => {
+  it("closing the final terminal pane removes its surface and keeps the panel on the launcher", () => {
     useRightPanelStore.getState().openTerminal(refA, "term-1");
     useRightPanelStore.getState().closeTerminal(refA, "terminal:term-1", "term-1");
 
     expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
-      isOpen: false,
+      isOpen: true,
       activeSurfaceId: null,
       surfaces: [],
     });
@@ -983,12 +984,12 @@ describe("rightPanelStore", () => {
     );
   });
 
-  it("hides the panel when browser reconciliation removes its last session tab", () => {
+  it("keeps the panel on the launcher when browser reconciliation removes its last session tab", () => {
     const store = useRightPanelStore.getState();
     store.openBrowser(refA, "tab-a");
     store.reconcileBrowserSurfaces(refA, []);
     expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
-      isOpen: false,
+      isOpen: true,
       activeSurfaceId: null,
       surfaces: [],
     });

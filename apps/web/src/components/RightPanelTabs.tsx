@@ -1287,7 +1287,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
-  if ((props.open === false || !canAddSurface) && addSurfaceMenuOpen) setAddSurfaceMenuOpen(false);
+  if ((props.open === false || !canAddSurface || props.surfaces.length === 0) && addSurfaceMenuOpen)
+    setAddSurfaceMenuOpen(false);
 
   // The panel is open whenever this button shows, so the label resolves the binding as open.
   const addSurfaceShortcutLabel = shortcutLabelForCommand(props.keybindings, "rightPanel.new", {
@@ -1515,7 +1516,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
 
   const isInline = props.mode === "inline";
   const addSurfaceControl =
-    props.open !== false && canAddSurface ? (
+    props.open !== false && canAddSurface && props.surfaces.length > 0 ? (
       <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
         <SharedTooltipTrigger
           render={
@@ -1656,7 +1657,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             "[--seam-text:var(--muted-foreground)] [--seam-text-hover:var(--foreground)] [--seam-text-active:var(--foreground)]",
             "[--seam-focus:var(--ring)] [--seam-shadow:drop-shadow(0_1px_1px_rgb(0_0_0/0.05))_drop-shadow(0_2px_4px_rgb(0_0_0/0.05))] dark:[--seam-shadow:drop-shadow(0_1px_4px_rgb(0_0_0/0.4))]",
             "[--seam-tab-height:36px] [--seam-tab-min-width:44px] [--seam-tab-max-width:168px] [--seam-tab-padding:10px] [--seam-font-size:12px]",
-            "[&_[data-seam-after]]:flex-1 [&_[data-seam-after]]:justify-between [&_[data-seam-after]]:gap-1 [&_[data-seam-after]]:pl-1",
+            "[&_[data-seam-after]]:!flex-1 [&_[data-seam-after]]:min-w-0 [&_[data-seam-after]]:justify-between [&_[data-seam-after]]:gap-1 [&_[data-seam-after]]:pl-1",
           )}
         >
           <TabList
@@ -1683,7 +1684,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                 <div className="flex items-center gap-1">{addSurfaceControl}</div>
                 <div
                   className={cn(
-                    "flex shrink-0 items-center gap-1",
+                    "flex items-center gap-1",
+                    props.layoutControls ? "min-w-0 flex-1" : "shrink-0",
                     ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
                   )}
                 >

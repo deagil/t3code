@@ -4,7 +4,7 @@ import {
   type PreviewViewportDevicePresetId,
 } from "@t3tools/shared/previewViewport";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
-import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
+import { Cog, Minus, Plus as PlusIcon, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useBrowserViewportPresetsStore } from "~/browser/browserViewportPresetsStore";
@@ -79,18 +79,16 @@ const MenuTriggerButton = () => {
     <SharedTooltipTrigger
       render={
         <MenuTrigger
-          render={
-            <Button variant="ghost" size="icon-xs" type="button" aria-label={gt`Preview menu`} />
-          }
+          render={<Button variant="ghost" size="icon-xs" type="button" aria-label={gt`Settings`} />}
         />
       }
       label={
         <>
-          <T context="more actions menu">More</T>
+          <T>Settings</T>
         </>
       }
     >
-      <MoreVertical />
+      <Cog />
     </SharedTooltipTrigger>
   );
 };
@@ -125,7 +123,8 @@ export function PreviewMoreMenu({
   return (
     <Menu>
       <MenuTriggerButton />
-      <MenuPopup align="end" sideOffset={6}>
+      {/* Refocusing the trigger after a pointer close keeps the address-bar actions visible. */}
+      <MenuPopup align="end" sideOffset={6} finalFocus={(closeType) => closeType === "keyboard"}>
         {actions.find ? (
           <MenuItem onClick={actions.find} disabled={disabled}>
             <T>Find on page</T>
