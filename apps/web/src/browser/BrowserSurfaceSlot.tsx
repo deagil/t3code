@@ -11,6 +11,7 @@ import { connectBrowserSurfaceFocus } from "./browserSurfaceFocus";
 import {
   acquireBrowserSurface,
   browserSurfaceElementId,
+  type BrowserSurfaceCornerRadius,
   useBrowserSurfaceStore,
 } from "./browserSurfaceStore";
 import { observeResize } from "../lib/observeResize";
@@ -18,7 +19,7 @@ import { observeResize } from "../lib/observeResize";
 interface BrowserSurfaceSlotProps {
   readonly tabId: string;
   readonly visible: boolean;
-  readonly cornerRadius?: number;
+  readonly cornerRadius?: BrowserSurfaceCornerRadius;
   readonly zIndex?: number;
   readonly layoutVersion?: string | number;
   readonly className?: string;
@@ -86,10 +87,17 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     if (sheet?.parentElement && minZIndex > 0) {
       setLifted({ zIndex: minZIndex, container: sheet.parentElement });
     }
+    const insetSurface = element.closest(
+      '[data-preview-panel-mode="inline"] [data-right-panel-surface-content]',
+    );
     const update = () => {
       const rect = element.getBoundingClientRect();
       const presentation = presentationRef.current;
       const zIndex = Math.max(presentation.zIndex, minZIndex);
+      const effectiveCornerRadius =
+        presentation.cornerRadius === 0 && insetSurface !== null
+          ? "0 0 11px 11px"
+          : presentation.cornerRadius;
       const presented = lease.present(
         {
           x: Math.round(rect.x),
@@ -98,7 +106,7 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
           height: Math.max(1, Math.round(rect.height)),
         },
         presentation.visible && rect.width > 0 && rect.height > 0,
-        presentation.cornerRadius,
+        effectiveCornerRadius,
         zIndex,
       );
       if (presentation.visible && !presented) {
@@ -112,7 +120,7 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
             height: Math.max(1, Math.round(rect.height)),
           },
           rect.width > 0 && rect.height > 0,
-          presentation.cornerRadius,
+          effectiveCornerRadius,
           zIndex,
         );
       }

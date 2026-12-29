@@ -1,6 +1,7 @@
 /* Clerk injects its component styles into the clerk layer (clerkAppearance.cssLayerName). */
 @layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
+@import "seam-tabs/styles.css";
 /* The terminal surface builds its DOM with utility classes from the shared package. */
 @source "../../../packages/terminal-ghostty/src";
 
@@ -1131,13 +1132,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     outline: none;
   }
 
-  [data-preview-panel-mode="inline"] [data-right-panel-surface-content] [data-surface-subheader] {
-    height: calc(var(--spacing) * 7);
-    min-height: calc(var(--spacing) * 7);
-    margin-bottom: calc(var(--spacing) * 3);
-    border-bottom-color: transparent;
-  }
-
   .chat-content-lane {
     margin-inline: auto;
     width: 100%;
@@ -1352,7 +1346,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 :root {
   color-scheme: light;
   --radius: 0.5rem;
-  --background: var(--color-zinc-25);
+  --background: color-mix(in oklab, var(--color-zinc-100) 50%, var(--color-zinc-50));
   --app-chrome-background: var(--background);
   --toolbar-background: var(--app-chrome-background);
   --toolbar-foreground: var(--foreground);
@@ -1361,6 +1355,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --toolbar-control-foreground: var(--foreground);
   --toolbar-control-hover: var(--accent);
   --surface-raised: color-mix(in srgb, var(--card) 20%, transparent);
+  --right-panel-surface: var(--card);
   --foreground: var(--color-zinc-900);
   --card: var(--color-white);
   --card-foreground: var(--color-zinc-900);
@@ -1412,11 +1407,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --update-foreground: var(--primary);
   /* Keep every sidebar primitive on the same light surface hierarchy, including
      portaled mobile sheets and settings navigation outside the app sidebar. */
-  --sidebar: var(--color-zinc-50);
+  --sidebar: color-mix(in oklab, var(--color-zinc-200) 75%, var(--color-zinc-100));
   --sidebar-foreground: var(--foreground);
   --sidebar-muted-foreground: var(--muted-foreground);
-  --sidebar-control-surface: var(--color-zinc-100);
-  --sidebar-row-hover: var(--color-zinc-25);
+  --sidebar-control-surface: var(--color-zinc-200);
+  --sidebar-row-hover: color-mix(in oklab, var(--color-white) 55%, var(--sidebar));
   --sidebar-row-active: var(--color-white);
   --sidebar-row-selected: var(--color-white);
   --sidebar-border: var(--border);
@@ -1435,6 +1430,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
        states provide separation without milky gray fills. */
     --background: #000;
     --surface-raised: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
+    --right-panel-surface: var(--card);
     --foreground: var(--color-neutral-100);
     --card: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
     --card-foreground: var(--color-neutral-100);
@@ -1482,7 +1478,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
    zinc hierarchy: zinc-50 navigation, zinc-25 hover, and white selected/raised
    surfaces. */
 [data-app-sidebar] {
-  --background: var(--color-zinc-25);
+  --background: color-mix(in oklab, var(--color-zinc-100) 50%, var(--color-zinc-50));
   --foreground: var(--color-zinc-900);
   --card: var(--color-white);
   --card-foreground: var(--color-zinc-900);
@@ -1492,11 +1488,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --muted-foreground: var(--color-zinc-500);
   --border: var(--color-zinc-200);
   --input: var(--color-zinc-300);
-  --sidebar: var(--color-zinc-50);
+  --sidebar: color-mix(in oklab, var(--color-zinc-200) 75%, var(--color-zinc-100));
   --sidebar-foreground: var(--color-zinc-900);
   --sidebar-muted-foreground: var(--color-zinc-500);
-  --sidebar-control-surface: var(--color-zinc-100);
-  --sidebar-row-hover: var(--color-zinc-25);
+  --sidebar-control-surface: var(--color-zinc-200);
+  --sidebar-row-hover: color-mix(in oklab, var(--color-white) 55%, var(--sidebar));
   --sidebar-row-active: var(--color-white);
   --sidebar-row-selected: var(--color-white);
   --sidebar-border: var(--color-zinc-200);
@@ -1582,6 +1578,7 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --toolbar-control-foreground: var(--app-theme-toolbar-control-foreground);
   --toolbar-control-hover: var(--app-theme-toolbar-control-hover);
   --surface-raised: var(--app-theme-surface-raised);
+  --right-panel-surface: var(--app-theme-surface);
   --foreground: var(--app-theme-text);
   --card: var(--app-theme-surface);
   --card-foreground: var(--app-theme-text);
@@ -3050,4 +3047,77 @@ code {
 
 .messages-timeline-scroll:focus-visible {
   outline: none;
+}
+
+/* Close sits over the title on hover. Mask the label so the tab outline stays intact. */
+[data-seam] [data-right-panel-tab-list] {
+  --right-panel-tab-label-fade: linear-gradient(
+    to right,
+    #000 calc(100% - 3.5rem),
+    transparent calc(100% - 1.35rem)
+  );
+}
+[dir="rtl"] [data-seam] [data-right-panel-tab-list] {
+  --right-panel-tab-label-fade: linear-gradient(
+    to left,
+    #000 calc(100% - 3.5rem),
+    transparent calc(100% - 1.35rem)
+  );
+}
+[data-seam] [data-right-panel-tab-list] [data-seam-tab] > [data-seam-close] {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  z-index: 2;
+  margin: 0;
+  translate: 0 -50%;
+  opacity: 0;
+  pointer-events: none;
+  background: transparent;
+}
+[data-seam]
+  [data-right-panel-tab-list]
+  [data-seam-tab][data-tiny][data-state="active"][data-closable]
+  [data-seam-icon] {
+  display: inline-flex;
+}
+[data-seam]
+  [data-right-panel-tab-list]
+  [data-seam-tab][data-tiny][data-state="active"][data-closable]
+  [data-seam-label] {
+  display: revert;
+}
+[data-seam]
+  [data-right-panel-tab-list]
+  [data-seam-tab]:hover:has(> [data-seam-close])
+  [data-seam-label],
+[data-seam]
+  [data-right-panel-tab-list]
+  [data-seam-tab]:focus-visible:has(> [data-seam-close])
+  [data-seam-label] {
+  -webkit-mask-image: var(--right-panel-tab-label-fade);
+  mask-image: var(--right-panel-tab-label-fade);
+}
+[data-seam] [data-right-panel-tab-list] [data-seam-tab]:hover > [data-seam-close],
+[data-seam] [data-right-panel-tab-list] [data-seam-tab]:focus-visible > [data-seam-close] {
+  opacity: 0.65;
+  pointer-events: auto;
+}
+[data-seam] [data-right-panel-tab-list] [data-seam-tab] > [data-seam-close]:hover,
+[data-seam] [data-right-panel-tab-list] [data-seam-tab] > [data-seam-close]:focus-visible {
+  opacity: 1;
+  background: var(--seam-hover);
+}
+@media (pointer: coarse) {
+  [data-seam]
+    [data-right-panel-tab-list]
+    [data-seam-tab][data-state="active"]:has(> [data-seam-close])
+    [data-seam-label] {
+    -webkit-mask-image: var(--right-panel-tab-label-fade);
+    mask-image: var(--right-panel-tab-label-fade);
+  }
+  [data-seam] [data-right-panel-tab-list] [data-seam-tab][data-state="active"] > [data-seam-close] {
+    opacity: 0.65;
+    pointer-events: auto;
+  }
 }

@@ -1560,6 +1560,9 @@ importers:
       saxes:
         specifier: 6.0.0
         version: 6.0.0
+      seam-tabs:
+        specifier: ^0.1.2
+        version: 0.1.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       speech-rule-engine:
         specifier: 4.1.5
         version: 4.1.5
@@ -14722,6 +14725,13 @@ packages:
     resolution: {integrity: sha512-eflK8wEtyOE6+hsaRVPxvUKYCpRgzLqDTb8krvAsRIwOGlHoSgYLgBXoubGgLd2fT41/OUYdb48v4k4WWHQurA==}
     engines: {node: '>= 10.13.0'}
 
+  seam-tabs@0.1.2:
+    resolution: {integrity: sha512-Fh9lk/iW0VK58lEnkpZMvOCHPlCbP3yMXW8A8HT8kHEeOgTyKeJT+zMaDBNwIyxVYjL8NBCX7yq2Cgi8xdM8RQ==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      react: '>=18'
+      react-dom: '>=18'
+
   section-matter@1.0.0:
     resolution: {integrity: sha512-vfD3pmTzGpufjScBh50YHKzEu2lxBWhVEHsNGoEXmCmn2hKGfeNLYMzCJpe8cD7gqX7TJluOVpBkAequ6dgMmA==}
     engines: {node: '>=4'}
@@ -14807,7 +14817,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': 24.12.4
+      '@types/node': '*'
     peerDependenciesMeta:
       '@types/node':
         optional: true
@@ -28838,6 +28848,11 @@ snapshots:
       ajv: 8.20.0
       ajv-formats: 2.1.1
       ajv-keywords: 5.1.0(ajv@8.20.0)
+
+  seam-tabs@0.1.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
+    dependencies:
+      react: 19.3.0
+      react-dom: 19.3.0(react@19.3.0)
 
   section-matter@1.0.0:
     dependencies:

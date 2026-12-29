@@ -1444,7 +1444,7 @@ function TerminalSessionViewport({
 
   return (
     <div
-      className="relative h-full w-full"
+      className="relative flex h-full w-full bg-(--terminal-background) p-2"
       onKeyDown={(event) => {
         const native = event.nativeEvent;
         if (event.defaultPrevented || native.isComposing || native.keyCode === 229) return;
@@ -1457,7 +1457,7 @@ function TerminalSessionViewport({
       <div
         ref={attachContainer}
         tabIndex={-1}
-        className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
+        className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-(--terminal-background)"
       />
       {find.open ? (
         <FindBar
