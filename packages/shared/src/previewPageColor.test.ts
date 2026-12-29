@@ -20,6 +20,7 @@ describe("previewPageChrome", () => {
     expect(previewPageChrome("#4a154b")).toMatchObject({
       background: "#4a154b",
       foreground: "#ffffff",
+      hover: "color-mix(in srgb, #4a154b 78%, black)",
       dark: true,
     });
     expect(previewPageChrome("#d5dde3").dark).toBe(false);

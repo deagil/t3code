@@ -223,7 +223,7 @@ export function PreviewChromeRow({
     <div className="relative">
       <form
         onSubmit={submit}
-        className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2 transition-[background-color,color,border-color] duration-200"
+        className="flex h-10 min-h-10 shrink-0 items-center gap-1 bg-background px-2 transition-[background-color,color] duration-200"
         data-surface-subheader
       >
         <div className="flex items-center gap-0.5" role="group" aria-label={gt`Navigation`}>

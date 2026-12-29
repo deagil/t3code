@@ -706,6 +706,10 @@ function sameOrigin(left: string, right: string): boolean {
   }
 }
 
+function previewTabFaviconBadge(pageColor: string | null): boolean {
+  return pageColor !== null && pageColor.toLowerCase() !== "#ffffff";
+}
+
 function previewPageColorOf(
   surface: RightPanelSurface | undefined,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
@@ -987,6 +991,7 @@ function RightPanelTab(
     audio: TabAudioState;
     previewUrl: string | null;
     previewCapturedUrl: string | null;
+    faviconBadge: boolean;
     theme: "light" | "dark";
     environmentId: EnvironmentId | null;
     pullRequestStatusSeed: PullRequestTabStatusSeed | undefined;
@@ -1029,7 +1034,12 @@ function RightPanelTab(
           : "running";
   const tabActivityState = sideChatState ?? subagentsTabState;
   const icon = (
-    <span className="relative flex size-4 shrink-0 items-center justify-center">
+    <span
+      className={cn(
+        "relative flex size-4 shrink-0 items-center justify-center",
+        props.faviconBadge && "rounded-sm bg-white text-black",
+      )}
+    >
       <SurfaceIcon
         surface={surface}
         previewUrl={props.previewUrl}
@@ -1716,6 +1726,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                   )}
                   previewUrl={favicon.url}
                   previewCapturedUrl={favicon.capturedUrl}
+                  faviconBadge={
+                    surface.id === props.activeSurfaceId && previewTabFaviconBadge(pageColor)
+                  }
                   theme={resolvedTheme}
                   environmentId={props.environmentId}
                   pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
@@ -1737,7 +1750,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           <div
             className="relative m-px flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-background [--background:var(--right-panel-surface)] [--terminal-background:var(--right-panel-surface)] transition-[background-color,color] duration-200"
             data-right-panel-surface-content
-            {...(toolbarChromeStyle ? { style: toolbarChromeStyle } : {})}
+            {...(toolbarChromeStyle
+              ? { style: toolbarChromeStyle, "data-preview-page-chrome": "" }
+              : {})}
           >
             {props.activeSurfaceId === null ? (
               <RightPanelEmptyState

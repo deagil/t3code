@@ -28,6 +28,7 @@ export function previewPageChrome(color: string): {
   readonly foreground: string;
   readonly muted: string;
   readonly accent: string;
+  readonly hover: string;
   readonly border: string;
   readonly dark: boolean;
 } {
@@ -37,6 +38,9 @@ export function previewPageChrome(color: string): {
     foreground: dark ? "#ffffff" : "#111111",
     muted: dark ? "rgb(255 255 255 / 0.72)" : "rgb(17 17 17 / 0.64)",
     accent: dark ? "rgb(255 255 255 / 0.14)" : "rgb(0 0 0 / 0.08)",
+    hover: dark
+      ? `color-mix(in srgb, ${color} 78%, black)`
+      : `color-mix(in srgb, ${color} 90%, black)`,
     border: dark ? "rgb(255 255 255 / 0.2)" : "rgb(0 0 0 / 0.12)",
     dark,
   };
