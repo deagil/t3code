@@ -21,7 +21,12 @@ import {
   PREVIEW_ZOOM_LEVELS,
   type PreviewAdjustInput,
 } from "@t3tools/contracts/preview";
-import { previewStreamDownloadUrl } from "@t3tools/client-runtime/preview/server-browser-stream";
+import {
+  type PreviewStreamControl,
+  previewStreamControlLabel,
+  previewStreamDownloadUrl,
+} from "@t3tools/client-runtime/preview/server-browser-stream";
+import { previewPageChrome } from "@t3tools/shared/previewPageColor";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -106,6 +111,7 @@ import type { MessageResolver } from "~/i18n/messages";
 import { revealInFileExplorerLabel } from "./fileExplorerLabel";
 import { EnvironmentMachineIcon } from "~/components/EnvironmentMachineIcon";
 import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
 import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
 import { toggleDesktopTabDevTools } from "~/browser/desktopTabLifetime";
 import {
@@ -120,7 +126,9 @@ import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
 import { ZoomIndicator } from "./ZoomIndicator";
 import { AgentBrowserCursor } from "./AgentBrowserCursor";
+import { PreviewAgentLock } from "./PreviewAgentLock";
 import { PreviewFindBar } from "./PreviewFindBar";
+import { useAgentBrowserControl } from "./useAgentBrowserControl";
 import {
   findActiveBrowserRecordingRuntimeTabId,
   isBrowserRecordingStartCancelledError,
@@ -196,6 +204,16 @@ function focusPreviewWebview(runtimeTabId: string) {
   document
     .querySelector<HTMLElement>(`[data-preview-viewport="${CSS.escape(runtimeTabId)}"] webview`)
     ?.focus();
+}
+
+function blurPreviewWebview(runtimeTabId: string) {
+  const { activeElement } = document;
+  if (
+    activeElement instanceof HTMLElement &&
+    activeElement.matches(`[data-preview-viewport="${CSS.escape(runtimeTabId)}"] webview`)
+  ) {
+    activeElement.blur();
+  }
 }
 
 function focusPreviewPage(runtimeTabId: string) {
@@ -290,8 +308,27 @@ export function PreviewView({
       setServerToolbarWidth(Math.max(1, Math.round(entry?.contentRect.width ?? 0))),
     );
   }, [serverToolbarShown]);
-  const [serverControlledTabId, setServerControlledTabId] = useState<string | null>(null);
-  const serverInputDisabled = isServerTab && serverControlledTabId !== runtimeTabId;
+  const [serverControl, setServerControl] = useState<{
+    readonly runtimeTabId: string;
+    readonly control: PreviewStreamControl;
+  } | null>(null);
+  const streamControl =
+    isServerTab && serverControl?.runtimeTabId === runtimeTabId ? serverControl.control : null;
+  const agentControl = useAgentBrowserControl({
+    threadRef,
+    tabId,
+    runtimeTabId,
+    activeTabId: previewState.activeTabId,
+    streamed: isServerTab
+      ? {
+          control: streamControl,
+          take: () => serverSurfaceRef.current?.takeControl(),
+          release: () => serverSurfaceRef.current?.releaseControl(),
+        }
+      : null,
+  });
+  const agentHasPage = agentControl.controller === "agent";
+  const inputLocked = isServerTab ? streamControl?.controller !== "you" : agentHasPage;
   const [serverStreamSettledTabId, setServerStreamSettledTabId] = useState<string | null>(null);
   // A desktop page that mounted before its tab went headless leaves its stale state here.
   const desktopOverlay =
@@ -358,12 +395,13 @@ export function PreviewView({
   /** Resolves to the profile of the tab that loaded the URL, or null when nothing opened. */
   const navigateToResolvedUrl = async (resolvedUrl: string) => {
     if (isServerTab && serverSurfaceRef.current) {
-      if (serverInputDisabled) return null;
+      if (inputLocked) return null;
       serverSurfaceRef.current.navigate(resolvedUrl);
       rememberPreviewUrl(threadRef, resolvedUrl);
       return activeProfileId;
     }
     if (runtimeTabId && previewBridge) {
+      if (inputLocked) return null;
       await previewBridge.navigate(runtimeTabId, resolvedUrl);
       rememberPreviewUrl(threadRef, resolvedUrl);
       focusPreviewPage(runtimeTabId);
@@ -430,6 +468,7 @@ export function PreviewView({
   };
 
   const handleRefresh = () => {
+    if (inputLocked) return;
     if (isServerTab) serverSurfaceRef.current?.reload();
     else if (previewBridge && runtimeTabId) void previewBridge.refresh(runtimeTabId);
   };
@@ -532,11 +571,13 @@ export function PreviewView({
   };
 
   const handleBack = () => {
+    if (inputLocked) return;
     if (isServerTab) serverSurfaceRef.current?.history(-1);
     else if (previewBridge && runtimeTabId) void previewBridge.goBack(runtimeTabId);
   };
 
   const handleForward = () => {
+    if (inputLocked) return;
     if (isServerTab) serverSurfaceRef.current?.history(1);
     else if (previewBridge && runtimeTabId) void previewBridge.goForward(runtimeTabId);
   };
@@ -1040,11 +1081,25 @@ export function PreviewView({
     };
   }, [visible, view]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a webview keeps the keyboard until it is blurred, so typing would reach the page the agent took
+  useEffect(() => {
+    if (agentHasPage && !isServerTab && runtimeTabId) blurPreviewWebview(runtimeTabId);
+  }, [agentHasPage, isServerTab, runtimeTabId]);
+
   const desktopSlotShown = Boolean(
     runtimeTabId && snapshot && !isServerTab && !showEmptyState && previewBridge,
   );
+  const pageColor = desktopOverlay?.pageColor ?? snapshot?.pageColor ?? null;
+  const agentLock = runtimeTabId ? (
+    <PreviewAgentLock
+      key={runtimeTabId}
+      active={agentHasPage && !showEmptyState && !isUnreachable}
+      darkPage={pageColor !== null && previewPageChrome(pageColor).dark}
+    />
+  ) : null;
   const pageOverlays = (
     <>
+      {isServerTab ? null : agentLock}
       {runtimeTabId &&
       desktopOverlay &&
       !showEmptyState &&
@@ -1101,10 +1156,10 @@ export function PreviewView({
         url={url}
         title={pageTitle}
         loading={loading || serverStreamPending}
-        canGoBack={canGoBack && !serverInputDisabled}
-        canGoForward={canGoForward && !serverInputDisabled}
-        refreshDisabled={refreshDisabled || serverInputDisabled}
-        inputDisabled={serverInputDisabled}
+        canGoBack={canGoBack && !inputLocked}
+        canGoForward={canGoForward && !inputLocked}
+        refreshDisabled={refreshDisabled || inputLocked}
+        inputDisabled={inputLocked}
         urlInputRef={urlInputRef}
         onBack={handleBack}
         onForward={handleForward}
@@ -1116,11 +1171,13 @@ export function PreviewView({
         recording={recordingRuntimeTabId !== null}
         onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
         pickActive={pickActive}
-        pickDisabled={!tabId || isUnreachable}
+        pickDisabled={!tabId || isUnreachable || agentHasPage}
         pickDisabledReason={
           isUnreachable
             ? gt`Page didn't load. Pick is unavailable until the page renders`
-            : undefined
+            : agentHasPage
+              ? gt`Take control to annotate while the agent is using this page`
+              : undefined
         }
         viewport={tabId ? viewport : undefined}
         viewportDisabled={!tabId || showEmptyState || isUnreachable}
@@ -1136,6 +1193,40 @@ export function PreviewView({
                 ).catch(() => undefined);
               }
             : undefined
+        }
+        controlAction={
+          <>
+            <span role="status" className="sr-only">
+              {agentControl.controller || isServerTab
+                ? previewStreamControlLabel(
+                    agentControl.controller
+                      ? {
+                          canOperate: true,
+                          controller: agentControl.controller,
+                          generation: 0,
+                          dialog: null,
+                        }
+                      : streamControl,
+                    messages,
+                  )
+                : null}
+            </span>
+            {agentControl.action === null || (showEmptyState && !isServerTab) ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant={agentControl.action === "handBack" ? "default" : "outline"}
+                disabled={agentControl.disabled}
+                onClick={() =>
+                  void (agentControl.action === "handBack"
+                    ? agentControl.handBack()
+                    : agentControl.take())
+                }
+              >
+                {agentControl.action === "handBack" ? <T>Hand back</T> : <T>Take control</T>}
+              </Button>
+            )}
+          </>
         }
         leadingActions={
           activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
@@ -1241,12 +1332,13 @@ export function PreviewView({
                 onFirstFrame={() => setServerStreamSettledTabId(runtimeTabId)}
                 onNoFrames={() => setServerStreamSettledTabId(runtimeTabId)}
                 onControl={(control) =>
-                  setServerControlledTabId(control?.controller === "you" ? runtimeTabId : null)
+                  setServerControl(control ? { runtimeTabId, control } : null)
                 }
                 onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "panel")}
                 // Stays connected under the empty state so a URL picked there reaches the page.
                 className="absolute inset-0 h-full w-full"
               />
+              {agentLock}
             </div>
           </>
         ) : runtimeTabId && snapshot && !showEmptyState ? (

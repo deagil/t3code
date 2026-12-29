@@ -66,6 +66,7 @@ interface Props {
   viewportDisabled?: boolean | undefined;
   addressActions?: ReactNode;
   leadingActions?: ReactNode;
+  controlAction?: ReactNode;
 }
 
 const NOOP = () => {};
@@ -203,6 +204,7 @@ export function PreviewChromeRow({
   viewportDisabled,
   addressActions,
   leadingActions,
+  controlAction,
 }: Props) {
   const gt = useGT();
   const [draft, setDraft] = useState(url);
@@ -426,6 +428,7 @@ export function PreviewChromeRow({
             onChange={onViewportChange}
           />
         ) : null}
+        {controlAction}
       </form>
       <div
         aria-hidden

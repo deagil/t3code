@@ -226,7 +226,7 @@ function BrowserMiniPlayer({
               pdfUrl={pdfUrl}
               visible
               followSize={false}
-              controlPosition="bottom"
+              controlBar
               onViewport={(viewport) =>
                 useStreamedSourceSize.setState(
                   (state) =>

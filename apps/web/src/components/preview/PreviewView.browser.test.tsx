@@ -45,6 +45,8 @@ const mocks = vi.hoisted(() => ({
   captureScreenshot: vi.fn(),
   stopBrowserRecording: vi.fn(),
   readArtifact: vi.fn(async (_path: string) => new Uint8Array([1, 2, 3])),
+  agentRun: null as { runId: string; status: "running" | "interrupted" } | null,
+  command: vi.fn(async (_label: string, _value: unknown) => ({ _tag: "Success" })),
 }));
 
 const STUB_BROWSER_DEFAULTS = {
@@ -99,6 +101,27 @@ vi.mock(import("~/state/session"), async (original) => ({
   readPreparedConnection: mocks.readPreparedConnection as never,
   readEnvironmentScope: mocks.readEnvironmentScope,
   useEnvironmentScope: mocks.readEnvironmentScope,
+}));
+vi.mock(import("~/state/entities"), async (original) => ({
+  ...(await original()),
+  useThreadShell: (() =>
+    mocks.agentRun && {
+      title: "Thread",
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      latestRun: { ...mocks.agentRun, startedAt: "2026-07-13T00:00:00.000Z" },
+      runtime:
+        mocks.agentRun.status === "running"
+          ? { status: "running", activeRunId: mocks.agentRun.runId }
+          : { status: "idle", activeRunId: null },
+    }) as never,
+  useThreadStructureValue: (() =>
+    mocks.agentRun && { runId: mocks.agentRun.runId, tabId: "tab-1" }) as never,
+}));
+vi.mock(import("~/state/use-orchestration-command"), async (original) => ({
+  ...(await original()),
+  useOrchestrationCommand: ((command: { label: string }) => (value: unknown) =>
+    mocks.command(command.label, value)) as never,
 }));
 vi.mock(import("~/browser/browserDefaults"), async (original) => ({
   ...(await original()),
@@ -259,6 +282,7 @@ function setup() {
   mocks.servers = [];
   mocks.recordingTabIds = new Set();
   mocks.recordingRuntimeTabId = null;
+  mocks.agentRun = null;
   useComposerDraftStore.setState({
     addPreviewAnnotation: mocks.addPreviewAnnotation,
     addImage: mocks.addImage,
@@ -268,6 +292,38 @@ function setup() {
 }
 
 describe("PreviewView", () => {
+  it("locks a desktop tab the agent is using, stops its turn to take it, and hands it back", async () => {
+    setup();
+    mocks.agentRun = { runId: "run-1", status: "running" };
+    await using screen = await render(view());
+    const address = page.getByRole("textbox", { name: "Search or enter URL" });
+    const lock = () => screen.container.querySelector("[data-preview-agent-lock]");
+    expect(lock()).not.toBeNull();
+    await expect.element(address).toBeDisabled();
+
+    await userEvent.click(page.getByRole("button", { name: "Take control" }));
+    expect(mocks.command).toHaveBeenLastCalledWith(
+      expect.stringContaining("interrupt"),
+      expect.objectContaining({ input: { threadId: "thread-1" } }),
+    );
+    // The turn can still be stopping, and the page is already the person's.
+    await vi.waitFor(() => expect(lock()).toBeNull());
+    await expect.element(address).toBeEnabled();
+
+    mocks.agentRun = { runId: "run-1", status: "interrupted" };
+    await screen.rerender(view());
+    await userEvent.click(page.getByRole("button", { name: "Hand back" }));
+    expect(mocks.command).toHaveBeenLastCalledWith(
+      expect.stringContaining("start"),
+      expect.objectContaining({
+        input: expect.objectContaining({
+          message: expect.objectContaining({ text: expect.stringContaining("fresh snapshot") }),
+        }),
+      }),
+    );
+    await expect.element(page.getByRole("button", { name: "Hand back" })).not.toBeInTheDocument();
+  });
+
   const savedCapture = (kind: "screenshot" | "recording", sizeBytes = 3) => {
     const artifact =
       kind === "screenshot"

@@ -70,6 +70,7 @@
     "./handoff": "./src/handoff.ts",
     "./device/stream": "./src/device/stream.ts",
     "./device/hub-access": "./src/device/hubAccess.ts",
+    "./preview/agent-browser-use": "./src/preview/agentBrowserUse.ts",
     "./preview/epub-location": "./src/preview/epubLocation.ts",
     "./preview/duplicate": "./src/preview/duplicatePreview.ts",
     "./preview/server-browser-stream": "./src/preview/serverBrowserStream.ts",
