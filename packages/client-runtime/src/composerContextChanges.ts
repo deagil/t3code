@@ -30,3 +30,10 @@ export function composerContextChanges(
   }
   return null;
 }
+
+export function shouldShowComposerContextRow(input: {
+  readonly isNewThread: boolean;
+  readonly isWorking: boolean;
+}): boolean {
+  return !input.isNewThread && !input.isWorking;
+}

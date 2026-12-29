@@ -1,3 +1,4 @@
+import { shouldShowComposerContextRow } from "@t3tools/client-runtime/composer-context-changes";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -1043,7 +1044,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           environmentId={props.environmentId}
           threadId={props.selectedThread.id}
           cwd={props.projectCwd}
-          enabled={!props.isDraft}
+          enabled={shouldShowComposerContextRow({
+            isNewThread: props.isDraft === true,
+            isWorking: props.activeThreadBusy,
+          })}
         />
         {showsCommandMenu || showDictationLevel ? (
           <ComposerPopoverAnchor passthrough={!showsCommandMenu}>

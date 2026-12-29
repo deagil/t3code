@@ -2,7 +2,10 @@ import {
   composerRequiresModifier,
   composerShortcutEmpty,
 } from "@t3tools/client-runtime/composer-shortcut-context";
-import { composerContextChanges } from "@t3tools/client-runtime/composer-context-changes";
+import {
+  composerContextChanges,
+  shouldShowComposerContextRow,
+} from "@t3tools/client-runtime/composer-context-changes";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -2066,8 +2069,12 @@ export default function ChatView(props: ChatViewProps) {
     data: useThreadChatGitStatus(environmentId, gitStatusCwd, threadWorkspace),
     refresh: useEnvironmentQueryRefresh(gitStatusAtom).refresh,
   };
+  const showComposerContextRow = shouldShowComposerContextRow({
+    isNewThread: isDraftHeroState || !isServerThread,
+    isWorking,
+  });
   const composerGitStatus = useEnvironmentQuery(
-    gitStatusCwd === null
+    gitStatusCwd === null || !showComposerContextRow
       ? null
       : vcsEnvironment.status({
           environmentId,
@@ -4515,7 +4522,7 @@ export default function ChatView(props: ChatViewProps) {
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}
                     />
-                    {composerChanges !== null && diffAvailable ? (
+                    {showComposerContextRow && composerChanges !== null && diffAvailable ? (
                       <ComposerContextRow>
                         <ComposerContextChangesChip
                           changes={composerChanges}

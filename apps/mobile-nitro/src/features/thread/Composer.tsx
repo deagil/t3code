@@ -1,3 +1,4 @@
+import { shouldShowComposerContextRow } from "@t3tools/client-runtime/composer-context-changes";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -2039,7 +2040,10 @@ export const Composer = memo(function Composer(props: {
       <ComposerContextChangesChip
         threadRef={props.threadRef}
         cwd={cwd}
-        enabled={props.run !== undefined}
+        enabled={shouldShowComposerContextRow({
+          isNewThread: props.run === undefined,
+          isWorking: props.run?.controls.busy === true,
+        })}
         navigation={navigation}
       />
       {props.accessory}
