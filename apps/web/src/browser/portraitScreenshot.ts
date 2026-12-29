@@ -1,11 +1,19 @@
 export const DEFAULT_PORTRAIT_HUE = 52;
 
+/** Matches the in-IDE browser inset (`rounded-xl` / seam `surfaceRadius`). */
+const PREVIEW_INSET_RADIUS = 12;
+const PREVIEW_INSET_BORDER = 6;
+
 export type PortraitBackground =
   | { readonly kind: "fill"; readonly hue: number }
   | { readonly kind: "image"; readonly image: CanvasImageSource };
 
 export function portraitFillColor(hue: number): string {
   return `hsl(${Math.round(((hue % 360) + 360) % 360)} 78% 64%)`;
+}
+
+function portraitPixelRatio() {
+  return typeof window === "undefined" ? 1 : Math.max(1, window.devicePixelRatio || 1);
 }
 
 export function portraitCanvasSize(pageWidth: number, pageHeight: number) {
@@ -15,8 +23,8 @@ export function portraitCanvasSize(pageWidth: number, pageHeight: number) {
     width: pageWidth + padding * 2,
     height: pageHeight + padding * 2,
     padding,
-    border: Math.max(3, Math.round(3 * scale)),
-    radius: Math.round(16 * scale),
+    border: Math.round(PREVIEW_INSET_BORDER * portraitPixelRatio() * scale),
+    radius: Math.round(PREVIEW_INSET_RADIUS * portraitPixelRatio() * scale),
     scale,
   };
 }
@@ -101,8 +109,17 @@ export function drawPortraitScreenshot(
   ctx.restore();
 
   ctx.save();
-  roundedRectPath(ctx, x, y, pageWidth, pageHeight, radius);
-  ctx.strokeStyle = "rgb(255 255 255 / 62%)";
+  // Keep the stroke outside the page so a thicker frame does not cover content.
+  const outset = border / 2;
+  roundedRectPath(
+    ctx,
+    x - outset,
+    y - outset,
+    pageWidth + border,
+    pageHeight + border,
+    radius + outset,
+  );
+  ctx.strokeStyle = "rgb(255 255 255 / 88%)";
   ctx.lineWidth = border;
   ctx.stroke();
   ctx.restore();
