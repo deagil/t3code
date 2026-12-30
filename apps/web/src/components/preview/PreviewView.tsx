@@ -60,7 +60,10 @@ import {
   updatePreviewServerSnapshot,
   useThreadPreviewState,
 } from "~/previewStateStore";
-import { resolveDiscoveredServerUrl } from "~/browser/browserTargetResolver";
+import {
+  resolveDiscoveredServerUrl,
+  resolveExternalServerUrl,
+} from "~/browser/browserTargetResolver";
 import { environmentCatalog } from "~/connection/catalog";
 import { isElectron } from "~/env";
 import { useEnvironmentSupportsServerBrowser, useThreadShell } from "~/state/entities";
@@ -144,6 +147,7 @@ import {
   uploadTooLargeMessage,
 } from "@t3tools/client-runtime/state/attachments";
 import { observeResize } from "~/lib/observeResize";
+import { isEditableFocused } from "~/lib/editableFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
@@ -393,7 +397,7 @@ export function PreviewView({
   );
 
   /** Resolves to the profile of the tab that loaded the URL, or null when nothing opened. */
-  const navigateToResolvedUrl = async (resolvedUrl: string) => {
+  const navigateToResolvedUrl = async (resolvedUrl: string, keepEditableFocus = false) => {
     if (isServerTab && serverSurfaceRef.current) {
       if (inputLocked) return null;
       serverSurfaceRef.current.navigate(resolvedUrl);
@@ -404,7 +408,9 @@ export function PreviewView({
       if (inputLocked) return null;
       await previewBridge.navigate(runtimeTabId, resolvedUrl);
       rememberPreviewUrl(threadRef, resolvedUrl);
-      focusPreviewPage(runtimeTabId);
+      // A clicked card unmounts and focus recovery lands in the address field, so there a
+      // focused field does not mean the user is typing.
+      if (!keepEditableFocus || !isEditableFocused()) focusPreviewPage(runtimeTabId);
       return activeProfileId;
     }
     const openPanel = startPanelOpen();
@@ -433,7 +439,7 @@ export function PreviewView({
   const handleSubmitUrl = async (next: string) => {
     try {
       const resolved = resolveAddressBarInput(next, resolveSearchUrlTemplate(getClientSettings()));
-      if (isHistoryProfile(await navigateToResolvedUrl(resolved))) {
+      if (isHistoryProfile(await navigateToResolvedUrl(resolved, true))) {
         recordVisitForThread(threadRef, resolved);
       }
     } catch (error) {
@@ -625,6 +631,13 @@ export function PreviewView({
     }
     openPanel(() => useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId));
     await closePreviewSession({ closePreview, snapshot, tabId, threadRef });
+  };
+
+  const handleOpenInBrowser = () => {
+    if (!localApi || !url) return;
+    // A desktop tab's localhost is the environment's; the system browser needs its own route there.
+    const externalUrl = isServerTab ? url : resolveExternalServerUrl(threadRef.environmentId, url);
+    void localApi.shell.openExternal(externalUrl).catch(() => undefined);
   };
 
   const handlePictureInPicture = () => {
@@ -1042,6 +1055,7 @@ export function PreviewView({
           return;
         case "focus-url":
           urlInputRef.current?.focus();
+          urlInputRef.current?.select();
           return;
         case "zoom-in":
           handleZoomIn();
@@ -1097,6 +1111,8 @@ export function PreviewView({
       darkPage={pageColor !== null && previewPageChrome(pageColor).dark}
     />
   ) : null;
+  const pageUnavailable =
+    showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents);
   const pageOverlays = (
     <>
       {isServerTab ? null : agentLock}
@@ -1166,12 +1182,17 @@ export function PreviewView({
         onRefresh={handleRefresh}
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
+        onOpenInBrowser={tabId && url ? handleOpenInBrowser : undefined}
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
-        captureDisabled={!desktopOverlay || isUnreachable}
+        captureDisabled={recordingRuntimeTabId === null && pageUnavailable}
         recording={recordingRuntimeTabId !== null}
+        onPictureInPicture={
+          tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
+        }
+        pictureInPictureDisabled={pageUnavailable}
         onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
         pickActive={pickActive}
-        pickDisabled={!tabId || isUnreachable || agentHasPage}
+        pickDisabled={(!pickActive && pageUnavailable) || agentHasPage}
         pickDisabledReason={
           isUnreachable
             ? gt`Page didn't load. Pick is unavailable until the page renders`
@@ -1366,6 +1387,7 @@ export function PreviewView({
             configuredUrls={configuredUrls}
             recentEntries={recentHistoryEntries}
             onRemoveRecent={(url) => removeUrlForThread(threadRef, url)}
+            openDisabled={inputLocked}
             onOpenUrl={(next) => void handleOpenServerUrl(next)}
           />
         ) : null}

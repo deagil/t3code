@@ -29,6 +29,7 @@ const desktop = vi.hoisted(() => {
     new Proxy(() => stub(), { get: (_target, key) => (key === "then" ? undefined : stub()) });
   const preview = {
     captureScreenshot: vi.fn(),
+    canSaveUserCapture: false,
     readArtifact: vi.fn<(id: string, maxBytes: number) => Promise<Uint8Array>>(),
     revealArtifact: vi.fn(async () => undefined),
     recording: stub(),

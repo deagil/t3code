@@ -873,7 +873,7 @@ function drawSunset(ctx: CanvasRenderingContext2D, width: number, height: number
   );
 }
 
-export function drawPortraitWallpaper(
+function drawPortraitWallpaper(
   ctx: CanvasRenderingContext2D,
   id: PortraitWallpaperId,
   width: number,

@@ -24,7 +24,6 @@ import {
   runStopRequested,
   threadSteersDuringCompaction,
 } from "@t3tools/client-runtime/state/thread-workflows";
-import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
 import {
   announcedRun,
   isDetailBehindShell,
@@ -391,21 +390,7 @@ export function useThreadComposerState(input: {
     ? resolveThreadModelSelection(serverConfig, selectedThread)
     : null;
   const modelSelection = selectedDraft.modelSelection ?? threadModelSelection;
-  const handoffSelection = isModelSelectionUnavailable(
-    serverConfig,
-    modelSelection,
-    selectedThread?.projectId ?? null,
-  )
-    ? null
-    : modelSelection;
   const providers = serverConfig?.providers;
-  const freshContext = selectedDraft.freshContext === true;
-  const selectPendingHandoff = useMemo(
-    () => (structure: ThreadStructure | null) =>
-      resolvePendingHandoff(structure, handoffSelection, providers ?? [], freshContext),
-    [handoffSelection, providers, freshContext],
-  );
-  const pendingHandoff = useThreadStructureValue(selectedThreadDetailRef, selectPendingHandoff);
   const runtimeMode = threadDraftSettings.runtimeMode ?? selectedThread?.runtimeMode ?? null;
   // Plan mode is not offered to users; every send runs in build mode.
   const interactionMode = selectedThread ? DEFAULT_PROVIDER_INTERACTION_MODE : null;
@@ -555,11 +540,11 @@ export function useThreadComposerState(input: {
     queuedRunEdit !== null ||
     selectedDraft.freshContext === true
       ? null
-      : (offeredPromptSuggestion(
+      : offeredPromptSuggestion(
           promptSuggestionQuery.data,
           latestRun,
           selectedThreadProjection?.projection.runs ?? [],
-        )?.text ?? null);
+        );
   const nowMinuteMs = useNowMinuteMs();
   const compactTokens =
     selectedDraft.freshContext === true
@@ -744,46 +729,27 @@ export function useThreadComposerState(input: {
       .filter(isFileBackedComposerAttachment)
       .map(retainComposerAttachmentFileForPreview);
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
-    try {
-      const prepared = await Effect.runPromise(
-        prepareTurnAttachments({
-          environmentId: thread.environmentId,
-          attachments,
-          supportsImageUploads: true,
-          uploadAttachment: (attachment) =>
-            uploadComposerAttachmentShared(thread.environmentId, attachment),
-        }),
-      );
-      if (prepared.status !== "ready") {
-        await mergeComposerDraftContent(threadKey, {
-          text: draft.text,
-          context: draft.context,
-          attachments: [],
-        }).catch(() => undefined);
-        appendComposerDraftAttachments(threadKey, attachments, { restore: true });
-        return false;
-      }
-      const started = await sendMobileComposerAsNewThread({
-        m: resolve,
-        source: scopeThreadRef(thread.environmentId, thread.id),
-        projectId: thread.projectId,
-        branch: thread.branch,
-        worktreePath: thread.worktreePath,
-        ...serializeComposerMessageForServer(
-          restoreAttachmentOnlyBootstrapPrompt(text, prepared.attachments.length > 0),
-          uploadedComposerContext(draft.context, attachments, prepared.attachments),
-        ),
-        attachments: prepared.attachments,
-        modelSelection,
-        runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
-        interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-        openThread: (threadId) =>
-          openLinkedThread({ environmentId: thread.environmentId, threadId }),
-      });
-      if (started) {
-        scheduleUnusedComposerAttachmentCleanup(attachments);
-        return true;
-      }
+    const releaseFileHolds = () => {
+      for (const release of fileHolds) release();
+    };
+    const prepared = await Effect.runPromise(
+      prepareTurnAttachments({
+        environmentId: thread.environmentId,
+        attachments,
+        supportsImageUploads: true,
+        uploadAttachment: (attachment) =>
+          uploadComposerAttachmentShared(thread.environmentId, attachment),
+      }),
+    ).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    if (!prepared.ok) {
+      releaseFileHolds();
+      throw prepared.error;
+    }
+    if (prepared.value.status !== "ready") {
+      releaseFileHolds();
       await mergeComposerDraftContent(threadKey, {
         text: draft.text,
         context: draft.context,
@@ -791,9 +757,39 @@ export function useThreadComposerState(input: {
       }).catch(() => undefined);
       appendComposerDraftAttachments(threadKey, attachments, { restore: true });
       return false;
-    } finally {
-      for (const release of fileHolds) release();
     }
+    const started = await sendMobileComposerAsNewThread({
+      m: resolve,
+      source: scopeThreadRef(thread.environmentId, thread.id),
+      projectId: thread.projectId,
+      branch: thread.branch,
+      worktreePath: thread.worktreePath,
+      ...serializeComposerMessageForServer(
+        restoreAttachmentOnlyBootstrapPrompt(text, prepared.value.attachments.length > 0),
+        uploadedComposerContext(draft.context, attachments, prepared.value.attachments),
+      ),
+      attachments: prepared.value.attachments,
+      modelSelection,
+      runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
+      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      openThread: (threadId) => openLinkedThread({ environmentId: thread.environmentId, threadId }),
+    }).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    releaseFileHolds();
+    if (!started.ok) throw started.error;
+    if (started.value) {
+      scheduleUnusedComposerAttachmentCleanup(attachments);
+      return true;
+    }
+    await mergeComposerDraftContent(threadKey, {
+      text: draft.text,
+      context: draft.context,
+      attachments: [],
+    }).catch(() => undefined);
+    appendComposerDraftAttachments(threadKey, attachments, { restore: true });
+    return false;
   };
 
   const onSendMessage = async (
@@ -1063,7 +1059,8 @@ export function useThreadComposerState(input: {
     // An approval redirect must steer the waiting turn instead of queueing behind it.
     const activeTurnDefault = beforeDispatch !== undefined ? "steer" : followUpBehavior;
     const followUpAction = resolveComposerDispatchMode({
-      running: activeThreadBusy && canSteerActiveTurn,
+      running: activeThreadBusy,
+      canSteer: canSteerActiveTurn,
       alternateModifier: followUpOverride !== undefined && followUpOverride !== activeTurnDefault,
       activeTurnDefault,
     });
@@ -1283,7 +1280,6 @@ export function useThreadComposerState(input: {
     cancelQueuedRunEdit,
     onRemoveQueuedEditAttachment,
     modelSelection,
-    pendingHandoff,
     canSwitchThreadProvider,
     runtimeMode,
     interactionMode,

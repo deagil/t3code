@@ -39,7 +39,7 @@ export function ModelRating({
   if (value === null) {
     return (
       <span className="text-xs text-muted-foreground">
-        <T>Not rated</T>
+        {kind === "speed" ? <T>Unavailable</T> : <T>Not rated</T>}
       </span>
     );
   }
@@ -98,7 +98,7 @@ export function ModelRatingRange({
       <ModelRating kind={kind} figures={efforts[0]} scales={scales} />
     ) : (
       <span className="text-xs text-muted-foreground">
-        <T>Not rated</T>
+        {kind === "speed" ? <T>Unavailable</T> : <T>Not rated</T>}
       </span>
     );
   }
@@ -106,7 +106,7 @@ export function ModelRatingRange({
   if (values.length === 0) {
     return (
       <span className="text-xs text-muted-foreground">
-        <T>Not rated</T>
+        {kind === "speed" ? <T>Unavailable</T> : <T>Not rated</T>}
       </span>
     );
   }
