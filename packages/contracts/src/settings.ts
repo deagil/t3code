@@ -539,6 +539,9 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   keepRunningInTray: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   confirmThreadArchive: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  composerGitAction: Schema.Literals(["commit", "commit_push", "commit_push_pr"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("commit_push" as const)),
+  ),
   confirmTerminalClose: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   confirmThreadDelete: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   confirmThreadUnpin: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),

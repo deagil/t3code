@@ -443,6 +443,8 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
+import { useDiffPanelStore } from "../diffPanelStore";
+import ThreadGitActionsControl from "./GitActionsControl";
 import {
   ComposerContextChangesChip,
   ComposerContextProcessesChip,
@@ -3974,6 +3976,12 @@ export default function ChatView(props: ChatViewProps) {
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
   // Unlike Changes, the chip stays while the agent works: that is when processes start.
   const processCount = backgroundProcesses?.tasks.length ?? 0;
+  const openUncommittedChanges = () => {
+    openChangesFromThreadPanelStable();
+    if (activeThreadRef) {
+      useDiffPanelStore.getState().selectGitScope(activeThreadRef, "unstaged");
+    }
+  };
   const openProcessesPanel = () => {
     if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "processes");
   };
@@ -4541,7 +4549,15 @@ export default function ChatView(props: ChatViewProps) {
                         {showComposerContextRow && composerChanges !== null && diffAvailable ? (
                           <ComposerContextChangesChip
                             changes={composerChanges}
-                            onOpen={openChangesFromThreadPanelStable}
+                            onOpen={openUncommittedChanges}
+                          />
+                        ) : null}
+                        {showComposerContextRow && gitStatusCwd !== null ? (
+                          <ThreadGitActionsControl
+                            chip
+                            gitCwd={gitStatusCwd}
+                            name={activeProject?.title ?? gitStatusCwd}
+                            activeThreadRef={activeThreadRef}
                           />
                         ) : null}
                         {processCount > 0 ? (

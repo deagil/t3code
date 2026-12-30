@@ -1,6 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-labels";
-import { mSource, msg, T, useGT, useMessages, Var, select } from "gt-react";
+import { mSource, msg, part, plural, T, useGT, useMessages, Var, select } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import { useDiffTotalFormat } from "./chat/DiffStatLabel";
@@ -85,7 +85,19 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
-import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import {
+  Menu,
+  MenuGroupLabel,
+  MenuItem,
+  MenuItemLabel,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "~/components/ui/menu";
+import { composerNextStep } from "@t3tools/client-runtime/composer-context-changes";
+import { ComposerSurface } from "./chat/ComposerSurface";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Textarea } from "~/components/ui/textarea";
@@ -115,7 +127,7 @@ import {
   useDiffPanelSessionStore,
   useDiffPanelStore,
 } from "~/diffPanelStore";
-import { useClientSettings } from "~/hooks/useSettings";
+import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { serverEnvironment } from "~/state/server";
 import { sourceControlEnvironment } from "~/state/sourceControl";
 import { threadEnvironment } from "~/state/threads";
@@ -163,6 +175,8 @@ interface GitActionsViewProps {
   showChanges?: boolean;
   onOpenChanges?: () => void;
   workspaceMutationId?: string | null;
+  /** The pill above the composer: only the next step, and nothing once there is none. */
+  chip?: boolean;
 }
 
 interface GitActionsControlProps extends GitActionsViewProps {
@@ -1032,6 +1046,7 @@ function CheckoutGitActionsControl({
   showChanges = true,
   onOpenChanges,
   workspaceMutationId = null,
+  chip = false,
 }: GitActionsControlProps) {
   const gt = useGT();
   const formatDiffCount = new Intl.NumberFormat(useFormattingLocale()).format;
@@ -1458,6 +1473,18 @@ function CheckoutGitActionsControl({
     setIsEditingFiles(false);
   };
 
+  const preferredAction = useClientSettings((settings) => settings.composerGitAction);
+  const nextStep = chip ? composerNextStep(gitStatusForActions, preferredAction) : null;
+  const nextStepLabels = {
+    commit: messages(msg({ context: "verb, git action" })`Commit`),
+    commit_push: messages(msg("Commit & push")),
+    commit_push_pr: messages(msg("Commit, push & PR")),
+    push: gt`Push ${plural(nextStep?.commits ?? 0, {
+      one: part`${{ count: nextStep?.commits ?? 0 }} commit`,
+      other: part`${{ count: nextStep?.commits ?? 0 }} commits`,
+    })}`,
+    create_pr: nextStep?.commits ? messages(msg("Push & create PR")) : messages(msg("Create PR")),
+  };
   const runQuickAction = () => {
     if (quickAction.kind === "open_publish") {
       setIsPublishDialogOpen(true);
@@ -1685,7 +1712,66 @@ function CheckoutGitActionsControl({
 
   return (
     <>
-      {!showActions ? null : !isRepo ? (
+      {chip ? (
+        !nextStep && !gitActionProgress && !visibleInlineSuccess ? null : (
+          <div
+            role="group"
+            aria-label={gt`Git actions`}
+            ref={panelAnchorRef}
+            className="inline-flex shrink-0 items-center rounded-full shadow-composer dark:shadow-none"
+          >
+            <ComposerSurface.Chip
+              className="rounded-e-none pe-1.5 shadow-none after:border-e-0"
+              disabled={!canWriteSourceControl || isGitActionRunning || !nextStep}
+              onClick={() => {
+                if (nextStep) void runGitActionWithToast({ action: nextStep.action });
+              }}
+            >
+              {gitActionProgress ? (
+                <GitActionProgressButtonContent
+                  id={progressLabelId}
+                  progress={gitActionProgress}
+                  showElapsed={false}
+                />
+              ) : visibleInlineSuccess ? (
+                visibleInlineSuccess.title
+              ) : nextStep ? (
+                nextStepLabels[nextStep.action]
+              ) : null}
+            </ComposerSurface.Chip>
+            <Menu>
+              <MenuTrigger
+                render={
+                  <ComposerSurface.Chip
+                    className="rounded-s-none ps-1 pe-2.5 shadow-none after:border-s-0"
+                    aria-label={gt`Git action options`}
+                  />
+                }
+                disabled={isGitActionRunning}
+              >
+                <ChevronDownIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+              </MenuTrigger>
+              <MenuPopup align="start" side="top">
+                {gitItems}
+                <MenuSeparator />
+                <MenuRadioGroup
+                  value={preferredAction}
+                  onValueChange={(value) => void updateClientSettings({ composerGitAction: value })}
+                >
+                  <MenuGroupLabel>
+                    <T>Default action</T>
+                  </MenuGroupLabel>
+                  <MenuRadioItem value="commit">{nextStepLabels.commit}</MenuRadioItem>
+                  <MenuRadioItem value="commit_push">{nextStepLabels.commit_push}</MenuRadioItem>
+                  <MenuRadioItem value="commit_push_pr">
+                    {nextStepLabels.commit_push_pr}
+                  </MenuRadioItem>
+                </MenuRadioGroup>
+              </MenuPopup>
+            </Menu>
+          </div>
+        )
+      ) : !showActions ? null : !isRepo ? (
         <ThreadDetailsControl
           size="xs"
           variant="ghost"
@@ -1852,7 +1938,7 @@ function CheckoutGitActionsControl({
         </div>
       )}
 
-      {showChanges && isRepo && !quietEmptyDraft ? (
+      {showChanges && !chip && isRepo && !quietEmptyDraft ? (
         <Tooltip>
           <TooltipTrigger
             render={
