@@ -1,4 +1,5 @@
 import { T, Var, useGT, useMessages } from "gt-react";
+import { parseFieldsText, ToolFields } from "./ToolFields";
 import { providerErrorPresentation } from "@t3tools/client-runtime/work-log/presentation";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -232,7 +233,10 @@ export function TurnItemDetailStatus(props: {
 
 function ToolOutput(props: ToolOutputState) {
   const gt = useGT();
-  return props.output ? (
+  const fields = typeof props.output === "string" ? parseFieldsText(props.output) : props.output;
+  return typeof fields === "object" && fields !== null ? (
+    <ToolFields label={gt`Got back`} value={fields} />
+  ) : props.output ? (
     <StructuredValue value={props.output} highlightJson />
   ) : props.pending ? (
     <div className="text-muted-foreground italic">
@@ -338,11 +342,26 @@ function ToolCallBody(
     readonly tool: Extract<OrchestrationV2TurnItem, { type: "dynamic_tool" }>;
   },
 ) {
+  const gt = useGT();
   const call = toolCallLines({ args: props.tool.input });
+  // Scripts and markup stay as code; everything else reads as named values.
+  const holdsCode = call.args?.some((argument) => {
+    const language = toolArgumentLanguage(argument, props.tool);
+    return language === "typescript" || language === "html";
+  });
+  const sent = holdsCode
+    ? null
+    : typeof props.tool.input === "string"
+      ? parseFieldsText(props.tool.input)
+      : typeof props.tool.input === "object"
+        ? props.tool.input
+        : null;
   return (
     <div className={cn("space-y-1.5", monoClassName)}>
       <ToolOutputImages {...props} />
-      {call.args ? (
+      {sent !== null ? (
+        <ToolFields label={gt`Sent`} value={sent} />
+      ) : call.args ? (
         <div className="text-foreground/85">
           {call.args.map((argument) => {
             const { key, text, inlineJson } = argument;
@@ -360,7 +379,9 @@ function ToolCallBody(
           })}
         </div>
       ) : null}
-      {call.argsText ? <StructuredValue value={call.argsText} highlightJson /> : null}
+      {sent === null && call.argsText ? (
+        <StructuredValue value={call.argsText} highlightJson />
+      ) : null}
       <ToolOutput {...props} />
     </div>
   );
