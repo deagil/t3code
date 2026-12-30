@@ -4,15 +4,18 @@ import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 
 import { createFritBand, type FritBand } from "./fritBand";
+import { usePreviewAgentPageLockStore } from "./previewAgentPageLock";
 
 const prefersReducedMotion = (canvas: HTMLCanvasElement) =>
   canvas.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false;
 
 /** Covers a page while the agent uses it: the dotted edge shows it, and clicks stop here. */
 export function PreviewAgentLock({
+  tabId,
   active,
   darkPage,
 }: {
+  readonly tabId: string;
   readonly active: boolean;
   readonly darkPage: boolean;
 }) {
@@ -43,6 +46,12 @@ export function PreviewAgentLock({
     shownRef.current = active;
   }, [active]);
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop webview sits outside this overlay, so it reads the lock from the store
+  useEffect(() => {
+    usePreviewAgentPageLockStore.getState().setLocked(tabId, active);
+    return () => usePreviewAgentPageLockStore.getState().setLocked(tabId, false);
+  }, [active, tabId]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- repaints the canvas when the page behind it turns light or dark
   useEffect(() => bandRef.current?.setColor(darkPage ? "white" : "black"), [darkPage]);
 
@@ -50,8 +59,8 @@ export function PreviewAgentLock({
     <div
       aria-hidden
       className={cn(
-        "absolute inset-0 z-[35] touch-none",
-        active ? "cursor-not-allowed" : "pointer-events-none",
+        "absolute inset-0 z-[35] translate-z-0 touch-none",
+        active ? "pointer-events-auto cursor-not-allowed" : "pointer-events-none",
       )}
       data-preview-agent-lock={active ? "" : undefined}
       onMouseDown={(event) => event.preventDefault()}

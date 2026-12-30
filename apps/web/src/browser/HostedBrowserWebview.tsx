@@ -9,6 +9,7 @@ import {
   preventThumbButtonFocus,
   takeThumbButtonNavigation,
 } from "~/components/preview/thumbButtons";
+import { usePreviewAgentPageLockStore } from "~/components/preview/previewAgentPageLock";
 import { usePreviewBridge } from "~/components/preview/usePreviewBridge";
 import { useThreadPreviewState } from "~/previewStateStore";
 import { useClientSettingsHydrated } from "~/hooks/useSettings";
@@ -121,6 +122,7 @@ export function HostedBrowserWebview(props: {
     (state) => (state.activityByTabId[runtimeTabId] ?? 0) > 0,
   );
   const recordingActive = useActiveBrowserRecordingTabIds().has(runtimeTabId);
+  const inputLocked = usePreviewAgentPageLockStore((state) => state.byTabId[runtimeTabId] === true);
   usePreviewBridge({ threadRef, tabId, runtimeTabId, serverDriven });
   const viewerSize = useThreadPreviewState(threadRef).desktopByTabId[tabId]?.viewerSize ?? null;
 
@@ -433,6 +435,7 @@ export function HostedBrowserWebview(props: {
     zIndex: presentation.zIndex,
     rect: lastRect,
     hiddenSize: { width: hiddenWidth, height: hiddenHeight },
+    inputLocked,
   });
 
   return (

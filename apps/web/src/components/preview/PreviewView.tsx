@@ -1093,6 +1093,7 @@ export function PreviewView({
   const agentLock = runtimeTabId ? (
     <PreviewAgentLock
       key={runtimeTabId}
+      tabId={runtimeTabId}
       active={agentHasPage && !showEmptyState && !isUnreachable}
       darkPage={pageColor !== null && previewPageChrome(pageColor).dark}
     />
@@ -1312,7 +1313,7 @@ export function PreviewView({
             <div
               ref={serverSurfaceBoxRef}
               className={cn(
-                "absolute inset-x-0 bottom-0",
+                "absolute inset-x-0 bottom-0 isolate",
                 (showEmptyState || isUnreachable) && "invisible",
               )}
               style={{ top: serverToolbarShown ? BROWSER_DEVICE_TOOLBAR_HEIGHT : 0 }}

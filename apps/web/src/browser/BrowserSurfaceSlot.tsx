@@ -24,7 +24,7 @@ interface BrowserSurfaceSlotProps {
   readonly layoutVersion?: string | number;
   readonly className?: string;
   readonly fitSourceContent?: boolean;
-  /** Page overlays (find bar, agent cursor) that must paint above the webview. */
+  /** Page overlays (find bar, agent cursor, agent lock) that must paint above the webview. */
   readonly children?: ReactNode;
 }
 
@@ -73,8 +73,12 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
   const presentationRef = useRef({ visible, cornerRadius, zIndex });
   const updateRef = useRef<(() => void) | null>(null);
   const [lifted, setLifted] = useState<{ zIndex: number; container: Element } | null>(null);
-  const liftedRect = useBrowserSurfaceStore((state) =>
-    lifted === null ? null : (state.byTabId[tabId]?.rect ?? null),
+  const [overlayContainer, setOverlayContainer] = useState<Element | null>(null);
+  const overlayRect = useBrowserSurfaceStore((state) =>
+    children && visible ? (state.byTabId[tabId]?.rect ?? null) : null,
+  );
+  const overlayZIndex = useBrowserSurfaceStore(
+    (state) => (state.byTabId[tabId]?.zIndex ?? zIndex) + 1,
   );
 
   // The lease lives as long as this element for one tab, so the ref callback owns it.
@@ -86,6 +90,9 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     const minZIndex = sheet ? Number(getComputedStyle(sheet).zIndex) + 1 || 0 : 0;
     if (sheet?.parentElement && minZIndex > 0) {
       setLifted({ zIndex: minZIndex, container: sheet.parentElement });
+      setOverlayContainer(sheet.parentElement);
+    } else {
+      setOverlayContainer(element.ownerDocument.body);
     }
     const insetSurface = element.closest(
       '[data-preview-panel-mode="inline"] [data-right-panel-surface-content]',
@@ -173,29 +180,31 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
         // accessibility tree; the webview cannot move into the sheet without losing its guest.
         aria-owns={lifted !== null && visible ? browserSurfaceElementId(tabId) : undefined}
       />
-      {lifted === null
-        ? children
-        : liftedRect && visible
-          ? createPortal(
-              // In the sheet's portal and marked as a nested portal, so the dialog keeps treating
-              // it as its own content for focus, outside presses and aria-hidden.
-              <div
-                className="pointer-events-none fixed overflow-hidden"
-                style={{
-                  left: liftedRect.x,
-                  top: liftedRect.y,
-                  width: liftedRect.width,
-                  height: liftedRect.height,
-                  zIndex: Math.max(zIndex, lifted.zIndex) + 1,
-                }}
-                data-browser-surface-overlay={tabId}
-                data-base-ui-portal=""
-              >
-                {children}
-              </div>,
-              lifted.container,
-            )
-          : null}
+      {children &&
+      overlayRect &&
+      overlayContainer &&
+      overlayRect.width > 0 &&
+      overlayRect.height > 0
+        ? createPortal(
+            // Fixed above the webview. In a sheet this stays in the sheet portal so the dialog
+            // keeps treating it as its own content for focus, outside presses and aria-hidden.
+            <div
+              className="pointer-events-none fixed overflow-hidden"
+              style={{
+                left: overlayRect.x,
+                top: overlayRect.y,
+                width: overlayRect.width,
+                height: overlayRect.height,
+                zIndex: overlayZIndex,
+              }}
+              data-browser-surface-overlay={tabId}
+              {...(lifted ? { "data-base-ui-portal": "" } : {})}
+            >
+              {children}
+            </div>,
+            overlayContainer,
+          )
+        : null}
     </>
   );
 }

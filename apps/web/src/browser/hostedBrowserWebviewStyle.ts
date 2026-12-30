@@ -28,8 +28,17 @@ export function resolveHostedBrowserWebviewWrapperStyle(input: {
   readonly zIndex?: number;
   readonly rect: BrowserSurfaceRect | null;
   readonly hiddenSize: HostedBrowserWebviewSize;
+  readonly inputLocked?: boolean;
 }): HostedBrowserWebviewWrapperStyle {
-  const { active, cornerRadius = 0, hiddenSize, rect, renderingActive, zIndex = 30 } = input;
+  const {
+    active,
+    cornerRadius = 0,
+    hiddenSize,
+    rect,
+    renderingActive,
+    zIndex = 30,
+    inputLocked = false,
+  } = input;
   const hasCornerRadius =
     typeof cornerRadius === "string" ? cornerRadius.length > 0 : cornerRadius > 0;
   if (active && rect) {
@@ -39,7 +48,7 @@ export function resolveHostedBrowserWebviewWrapperStyle(input: {
       width: rect.width,
       height: rect.height,
       zIndex,
-      pointerEvents: "auto",
+      pointerEvents: inputLocked ? "none" : "auto",
       ...(hasCornerRadius ? { borderRadius: cornerRadius } : {}),
     };
   }
