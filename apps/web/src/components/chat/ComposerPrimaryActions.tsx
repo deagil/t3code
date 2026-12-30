@@ -372,7 +372,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
   const startsNewThread =
     canStartNewThreadFromComposer &&
-    !isRunning &&
     !isEditingQueuedMessage &&
     hasSendableContent &&
     !isSendDisabled &&
@@ -492,12 +491,12 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       ? gt`Update queued message`
       : compactsBeforeSend
         ? gt`Compact and send`
-        : isQueuing
-          ? gt`Queue message`
-          : isRunning
-            ? gt`Steer message`
-            : startsNewThread
-              ? gt`Start new thread from this composer`
+        : startsNewThread
+          ? gt`Start new thread from this composer`
+          : isQueuing
+            ? gt`Queue message`
+            : isRunning
+              ? gt`Steer message`
               : gt`Submit message`;
   const submitStatus = isEnvironmentUnavailable
     ? gt`Environment disconnected`
@@ -524,9 +523,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     submitStatus ??
     (compactsBeforeSend
       ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
-      : isRunning && !isEditingQueuedMessage && canSteer
-        ? dispatchTooltip
-        : submitLabel);
+      : startsNewThread
+        ? submitLabel
+        : isRunning && !isEditingQueuedMessage && canSteer
+          ? dispatchTooltip
+          : submitLabel);
 
   const isBusyOrHeld = isSendBusy || isSendHeld;
   const sendButton = (
@@ -575,6 +576,16 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (
         <CheckIcon className="size-4" aria-hidden="true" />
+      ) : startsNewThread ? (
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path
+            d="M11.5 7H2.5M2.5 7L6.5 3M2.5 7L6.5 11"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       ) : isRunning && isQueuing ? (
         <ListPlusIcon className="size-4" aria-hidden="true" />
       ) : isRunning ? (
@@ -582,11 +593,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       ) : (
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
           <path
-            d={
-              startsNewThread
-                ? "M11.5 7H2.5M2.5 7L6.5 3M2.5 7L6.5 11"
-                : "M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"
-            }
+            d="M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"
             stroke="currentColor"
             strokeWidth="1.8"
             strokeLinecap="round"
