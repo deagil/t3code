@@ -749,6 +749,11 @@ interface ComposerDraftStoreState {
   finalizePromotedDraftThread: (threadRef: ComposerThreadTarget) => void;
   clearDraftThread: (threadRef: ComposerThreadTarget) => void;
   setStickyModelSelection: (modelSelection: ModelSelection | null | undefined) => void;
+  rememberModelOptions: (
+    instanceId: ProviderInstanceId,
+    model: string,
+    options: ReadonlyArray<ProviderOptionSelection> | undefined,
+  ) => void;
   setPrompt: (threadRef: ComposerThreadTarget, prompt: string) => void;
   setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
   setModelSelection: (
@@ -3525,6 +3530,41 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return {
               stickyModelSelectionByProvider: nextMap,
               stickyActiveProvider: normalized.instanceId,
+            };
+          });
+        },
+        rememberModelOptions: (instanceId, model, options) => {
+          set((state) => {
+            const rememberedByModel = {
+              ...state.stickyOptionsByModelByProvider[instanceId],
+            };
+            if (options && options.length > 0) {
+              rememberedByModel[model] = options;
+            } else {
+              delete rememberedByModel[model];
+            }
+            const sticky = state.stickyModelSelectionByProvider[instanceId];
+            let nextSticky = state.stickyModelSelectionByProvider;
+            if (sticky && sticky.model === model) {
+              if (options && options.length > 0) {
+                nextSticky = {
+                  ...state.stickyModelSelectionByProvider,
+                  [instanceId]: { ...sticky, options },
+                };
+              } else {
+                const { options: _removed, ...rest } = sticky;
+                nextSticky = {
+                  ...state.stickyModelSelectionByProvider,
+                  [instanceId]: rest,
+                };
+              }
+            }
+            return {
+              stickyOptionsByModelByProvider: {
+                ...state.stickyOptionsByModelByProvider,
+                [instanceId]: rememberedByModel,
+              },
+              stickyModelSelectionByProvider: nextSticky,
             };
           });
         },

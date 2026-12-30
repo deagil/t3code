@@ -12872,5 +12872,11 @@
   "4e5067da34b43555": "Coding and agentic indices are unavailable. Artificial Analysis no longer publishes them.",
   "80f39c6b8c9dbf5d": "Recommendations are unavailable until a model has both a score and a price.",
   "ec669510dd3a9375": "Speed is unavailable. Artificial Analysis did not publish a speed for these models.",
-  "090b3e82455f0792": "The chart is unavailable until a model has both a score and a price."
+  "090b3e82455f0792": "The chart is unavailable until a model has both a score and a price.",
+  "4484ba402ba5baba": "All models and settings…",
+  "eaf0c95ca2552f17": "Effort",
+  "e33488481f44471d": ["Context ", ["size"]],
+  "5d61554a5fed3381": "Star models in All models to keep them here.",
+  "18290bfa3f58187b": [["provider"], " isn't connected"],
+  "7c39e8da5da44d04": " · Fast"
 }
