@@ -10,11 +10,13 @@ import {
   ArrowRight,
   Camera,
   CheckIcon,
+  ExternalLink,
   Laptop,
   LinkIcon,
   Maximize,
   Monitor,
   MousePointerClick,
+  PictureInPicture2,
   Smartphone,
   Tablet,
 } from "lucide-react";
@@ -38,6 +40,7 @@ import { showAnchoredCopyErrorToast } from "~/components/ui/anchoredCopyToast";
 import { useBrowserViewportPresetsStore } from "~/browser/browserViewportPresetsStore";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
+import { preloadThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayerHost";
 
 interface Props {
   url: string;
@@ -54,9 +57,13 @@ interface Props {
   onRefresh: () => void;
   onStopLoading: () => void;
   onSubmit: (url: string) => void;
+  onOpenInBrowser?: (() => void) | undefined;
   onCapture?: ((record: boolean) => void) | undefined;
   captureDisabled?: boolean | undefined;
   recording?: boolean | undefined;
+  onPictureInPicture?: (() => void) | undefined;
+  pictureInPicture?: boolean | undefined;
+  pictureInPictureDisabled?: boolean | undefined;
   onPickElement?: (() => void) | undefined;
   pickActive?: boolean | undefined;
   pickDisabled?: boolean | undefined;
@@ -192,9 +199,13 @@ export function PreviewChromeRow({
   onRefresh,
   onStopLoading,
   onSubmit,
+  onOpenInBrowser,
   onCapture,
   captureDisabled,
   recording,
+  onPictureInPicture,
+  pictureInPicture,
+  pictureInPictureDisabled,
   onPickElement,
   pickActive,
   pickDisabled,
@@ -314,11 +325,13 @@ export function PreviewChromeRow({
                       if (event.nativeEvent.isComposing || event.keyCode === 229) {
                         // A trusted Enter would still submit the form implicitly.
                         if (event.key === "Enter") event.preventDefault();
+                        if (event.key === "Escape") event.stopPropagation();
                         return;
                       }
                       if (event.key === "Enter") submit(event);
                       if (event.key === "Escape") {
                         event.preventDefault();
+                        event.stopPropagation();
                         setDraft(url);
                         inputRef.current?.blur();
                       }
@@ -368,6 +381,22 @@ export function PreviewChromeRow({
             </div>
           ) : null}
           <div className="pointer-events-none absolute inset-y-0 end-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/address:pointer-events-auto group-hover/address:opacity-100 group-focus-within/address:pointer-events-auto group-focus-within/address:opacity-100 group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:pointer-events-auto group-has-[[data-slot=menu-trigger][aria-expanded=true]]/address:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 [&_button:hover]:bg-background [&_button:focus-visible]:bg-background [&_button[aria-expanded=true]]:bg-background">
+            {onOpenInBrowser && !inputFocused ? (
+              <SharedTooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={onOpenInBrowser}
+                    aria-label={gt`Open in system browser`}
+                    type="button"
+                  />
+                }
+                label={gt`Open in system browser`}
+              >
+                <ExternalLink />
+              </SharedTooltipTrigger>
+            ) : null}
             {url.length > 0 ? <CopyPreviewUrlButton url={url} /> : null}
             {addressActions}
           </div>
@@ -427,6 +456,30 @@ export function PreviewChromeRow({
             disabled={viewportDisabled}
             onChange={onViewportChange}
           />
+        ) : null}
+        {onPictureInPicture ? (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant={pictureInPicture ? "secondary" : "ghost"}
+                size="icon-xs"
+                onPointerEnter={
+                  pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer
+                }
+                onFocus={pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer}
+                onClick={onPictureInPicture}
+                aria-label={
+                  pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`
+                }
+                aria-pressed={pictureInPicture ? "true" : "false"}
+                type="button"
+                disabled={pictureInPictureDisabled}
+              />
+            }
+            label={pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`}
+          >
+            <PictureInPicture2 className={cn(pictureInPicture && "text-primary")} />
+          </SharedTooltipTrigger>
         ) : null}
         {controlAction}
       </form>
