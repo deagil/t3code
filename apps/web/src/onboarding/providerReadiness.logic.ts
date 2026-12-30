@@ -40,7 +40,13 @@ export function getOnboardingProviderState(provider: ServerProvider | undefined)
   return "attention";
 }
 
-/** The terminal sign-in command for Claude Code and Codex; other agents have none. */
+const readBinaryPath = (config: unknown, fallback: string) => {
+  if (config === null || typeof config !== "object" || Array.isArray(config)) return fallback;
+  const binaryPath = (config as { readonly binaryPath?: unknown }).binaryPath;
+  return typeof binaryPath === "string" && binaryPath.trim() !== "" ? binaryPath : fallback;
+};
+
+/** The terminal sign-in command for agents Welcome can set up; others have none. */
 export function resolveOnboardingProviderLoginCommand(
   provider: ServerProvider,
   settings: ServerSettings,
@@ -60,5 +66,21 @@ export function resolveOnboardingProviderLoginCommand(
     return `${quoteProviderBinary(binaryPath, "codex", platform)} login`;
   }
 
+  if (provider.driver === "opencode") {
+    const binaryPath = readBinaryPath(instance?.config, "opencode");
+    return `${quoteProviderBinary(binaryPath, "opencode", platform)} auth login`;
+  }
+
   return null;
+}
+
+/** OpenCode has no in-app installer; Welcome types the vendor command into a terminal. */
+export function resolveOnboardingProviderInstallCommand(
+  provider: ServerProvider,
+  platform: ExecutionEnvironmentPlatformOs,
+): string | null {
+  if (provider.driver !== "opencode") return null;
+  return platform === "windows"
+    ? "npm install -g @opencode/cli"
+    : "curl -fsSL https://opencode.ai/v2/install | bash";
 }

@@ -82,4 +82,14 @@ describe("resolveOnboardingProviderLoginCommand", () => {
       ),
     ).toBe("& 'C:\\Program Files\\Codex & Tools\\codex.exe' login");
   });
+
+  it("signs OpenCode in with its own CLI", () => {
+    expect(
+      resolveOnboardingProviderLoginCommand(
+        { ...readyCodex, driver: ProviderDriverKind.make("opencode") },
+        DEFAULT_SERVER_SETTINGS,
+        "darwin",
+      ),
+    ).toBe("opencode auth login");
+  });
 });

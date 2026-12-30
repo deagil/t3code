@@ -25,7 +25,10 @@ import {
   withProviderUsageAccess,
 } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
-import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
+import {
+  isVendorCliInstallDriver,
+  vendorCliInstallCommand,
+} from "@t3tools/shared/vendorCliInstall";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
@@ -70,11 +73,13 @@ import {
   type OnboardingProjectGroup,
   splitOnboardingProjectPath,
 } from "../../onboarding/projectImport.logic";
-import { resolveOnboardingProviderLoginCommand } from "../../onboarding/providerReadiness.logic";
+import {
+  resolveOnboardingProviderInstallCommand,
+  resolveOnboardingProviderLoginCommand,
+} from "../../onboarding/providerReadiness.logic";
 import {
   groupWelcomeAgents,
   isBrokenVersion,
-  isFirstClassAgentDriver,
   welcomeGuidesSignIn,
   welcomeAgentState,
   welcomeOffersPhone,
@@ -113,6 +118,7 @@ import {
 import { getProviderSummary } from "@t3tools/client-runtime/provider-status";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
+import { SettingsGroup } from "../settings/SettingsGroup";
 import { useTelemetryLockedOffMessage } from "../settings/TelemetrySettings";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -131,6 +137,7 @@ import { QRCodeSvg } from "../ui/qr-code";
 import { ScrollArea } from "../ui/scroll-area";
 import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
+import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { cn } from "../../lib/utils";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
@@ -331,7 +338,7 @@ export function WelcomePage({
         {/* The desktop window only moves where CSS opts in, so keep a titlebar strip. */}
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
+          <WorkspacePageContainer className="min-h-full gap-8">
             <AgentsSection
               environmentId={environmentId}
               label={label}
@@ -359,11 +366,11 @@ export function WelcomePage({
               </div>
             ) : null}
             {projectsOpen && showPhone ? <PhoneSection environmentId={environmentId} /> : null}
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               {projectsOpen ? (
                 <span />
               ) : (
-                <span className="text-sm text-muted-foreground/60">
+                <span className="px-3 text-sm text-muted-foreground/60 sm:px-4">
                   {gt`Projects · after your first agent is ready`}
                 </span>
               )}
@@ -398,7 +405,7 @@ export function WelcomePage({
               </div>
             </div>
             <TelemetryNotice environmentId={environmentId} />
-          </div>
+          </WorkspacePageContainer>
         </div>
       </div>
     </SidebarInset>
@@ -409,13 +416,10 @@ export function WelcomePage({
 function WelcomeHeadline({
   readyCount,
   label,
-  action,
 }: {
   readonly readyCount: number;
   // Another computer's name; the primary computer needs none.
   readonly label: string | null;
-  // Sits at the end of the headline, such as Set up all.
-  readonly action: ReactNode;
 }) {
   const gt = useGT();
   const [bright, muted] =
@@ -437,12 +441,9 @@ function WelcomeHeadline({
           gt`Install, sign in, paste a code.`,
         ];
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-        {bright} <span className="text-muted-foreground">{muted}</span>
-      </h1>
-      {action}
-    </div>
+    <h1 className="px-3 text-2xl font-semibold tracking-tight text-balance text-foreground sm:px-4">
+      {bright} <span className="text-muted-foreground">{muted}</span>
+    </h1>
   );
 }
 
@@ -452,7 +453,7 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
   const telemetryOff =
     managedTelemetryOffMessage(useManagedPolicy(environmentId), messages) ?? lockedOff;
   return (
-    <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
+    <p className="mt-auto px-3 pt-8 text-2xs leading-relaxed text-muted-foreground/70 sm:px-4">
       {telemetryOff === undefined ? (
         <T>
           T3 Code collects pseudonymous product usage data to improve the app. To change the level
@@ -488,20 +489,28 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
   );
 }
 
-// Each part of the page is one band: its label on the left, its rows on the right.
+const WELCOME_GROUP_CLASS =
+  "bg-card [&>*:not(:first-child)]:relative [&>*:not(:first-child)]:before:pointer-events-none [&>*:not(:first-child)]:before:absolute [&>*:not(:first-child)]:before:inset-x-3 [&>*:not(:first-child)]:before:top-0 [&>*:not(:first-child)]:before:h-px [&>*:not(:first-child)]:before:bg-border/50 [&>*:not(:first-child)]:before:content-[''] sm:[&>*:not(:first-child)]:before:inset-x-4";
+
+// Each part of the page is a settings-style group: a title, then rows in a card.
 function WelcomeSection({
   title,
+  headerAction,
   children,
 }: {
   readonly title: string;
+  readonly headerAction?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
-    <section className="grid gap-x-10 border-b border-border/60 py-4 sm:grid-cols-[6rem_minmax(0,1fr)]">
-      <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start sm:justify-start">
-        <h2 className="text-sm leading-10 text-muted-foreground">{title}</h2>
+    <section className="flex flex-col gap-2.5">
+      <div className="flex min-h-7 items-center justify-between gap-3 px-3 sm:px-4">
+        <h2 className="text-base font-semibold text-foreground">{title}</h2>
+        {headerAction}
       </div>
-      <div className="min-w-0">{children}</div>
+      <SettingsGroup divided={false} className={WELCOME_GROUP_CLASS}>
+        {children}
+      </SettingsGroup>
     </section>
   );
 }
@@ -548,9 +557,10 @@ function terminalCommandFor(provider: ServerProvider, serverConfig: WelcomeServe
   if (provider.installed) {
     return resolveOnboardingProviderLoginCommand(provider, serverConfig.settings, os);
   }
-  return isFirstClassAgentDriver(provider.driver)
-    ? vendorCliInstallCommand(provider.driver, os)
-    : null;
+  if (isVendorCliInstallDriver(provider.driver)) {
+    return vendorCliInstallCommand(provider.driver, os);
+  }
+  return resolveOnboardingProviderInstallCommand(provider, os);
 }
 
 // Shared by the page (to enable Start) and the agents section, so both agree on what is ready.
@@ -797,10 +807,10 @@ function AgentsSection({
 
   return (
     <>
-      <WelcomeHeadline
-        readyCount={readyCount}
-        label={isPrimary ? null : label}
-        action={
+      <WelcomeHeadline readyCount={readyCount} label={isPrimary ? null : label} />
+      <WelcomeSection
+        title={gt`Agents`}
+        headerAction={
           toSetUp.length > 1 ? (
             <Button
               size="sm"
@@ -814,133 +824,130 @@ function AgentsSection({
             </Button>
           ) : null
         }
-      />
-      <div className="mt-10 border-t border-border/60">
-        <WelcomeSection title={gt`Agents`}>
-          {guided.map((provider) => (
-            <SetupAgentRow
-              key={provider.instanceId}
-              environmentId={environmentId}
-              environmentLabel={label}
-              provider={provider}
-              settings={settings}
-              phase={stepOf(provider)}
-              open={openId === provider.instanceId}
-              waiting={
-                openId !== provider.instanceId &&
-                setup.queue.includes(provider.instanceId) &&
-                needsWork(provider.instanceId)
-              }
-              primary={toSetUp[0] === provider && openId === null}
-              canSetUp={canSetUp}
-              terminalAvailable={
-                canOperateTerminal && terminalCommandFor(provider, serverConfig) !== null
-              }
-              platform={serverConfig?.environment.platform.os ?? "unknown"}
-              setup={setup}
-              onOpenTerminal={() => openTerminal(provider)}
-              settingsLink={(actionLabel) => settingsAction(provider, actionLabel)}
-            />
-          ))}
-          {unguided.map((provider) => (
-            <AgentRow
-              key={provider.instanceId}
-              provider={provider}
-              state={stateOf(provider)}
-              action={actionFor(provider)}
-            />
-          ))}
-          {checking && firstClass.length === 0 && found.length === 0 ? (
-            <p className="text-sm leading-10 text-muted-foreground">
-              <T>
-                Checking <Var>{label}</Var>…
-              </T>
-            </p>
-          ) : null}
-          {notes.map((note) => (
-            <p key={note} className="pl-8 text-xs text-muted-foreground">
-              {note}
-            </p>
-          ))}
-          <Collapsible open={showMore} onOpenChange={setMoreOpen}>
-            <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-              <RowIcon>
-                <PlusIcon className="size-4" />
-              </RowIcon>
-              <span
-                className={cn(
-                  "text-sm group-hover:text-foreground",
-                  listsAgents ? "text-muted-foreground" : "text-foreground",
-                )}
-              >
-                {listsAgents ? gt`Add more agents` : gt`Set up an agent`}
-              </span>
-              {showMore ? null : <AgentLogoStack providers={available} acp={acpAllowed} />}
-              <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
-            </CollapsibleTrigger>
-            <CollapsiblePanel>
-              <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-                {available.map((provider) => (
-                  <AgentRow
-                    key={provider.instanceId}
-                    provider={provider}
-                    state={stateOf(provider)}
-                    compact
-                    action={actionFor(provider)}
-                  />
-                ))}
+      >
+        {guided.map((provider) => (
+          <SetupAgentRow
+            key={provider.instanceId}
+            environmentId={environmentId}
+            environmentLabel={label}
+            provider={provider}
+            settings={settings}
+            phase={stepOf(provider)}
+            open={openId === provider.instanceId}
+            waiting={
+              openId !== provider.instanceId &&
+              setup.queue.includes(provider.instanceId) &&
+              needsWork(provider.instanceId)
+            }
+            primary={toSetUp[0] === provider && openId === null}
+            canSetUp={canSetUp}
+            terminalAvailable={
+              canOperateTerminal && terminalCommandFor(provider, serverConfig) !== null
+            }
+            platform={serverConfig?.environment.platform.os ?? "unknown"}
+            setup={setup}
+            onOpenTerminal={() => openTerminal(provider)}
+            settingsLink={(actionLabel) => settingsAction(provider, actionLabel)}
+          />
+        ))}
+        {unguided.map((provider) => (
+          <AgentRow
+            key={provider.instanceId}
+            provider={provider}
+            state={stateOf(provider)}
+            action={actionFor(provider)}
+          />
+        ))}
+        {checking && firstClass.length === 0 && found.length === 0 ? (
+          <p className="px-3 py-3 text-sm text-muted-foreground sm:px-4">
+            <T>
+              Checking <Var>{label}</Var>…
+            </T>
+          </p>
+        ) : null}
+        {notes.map((note) => (
+          <p key={note} className="px-3 pb-2 text-xs text-muted-foreground sm:px-4">
+            {note}
+          </p>
+        ))}
+        <Collapsible open={showMore} onOpenChange={setMoreOpen}>
+          <CollapsibleTrigger className="group flex min-h-12 w-full items-center gap-3 px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-4">
+            <RowIcon>
+              <PlusIcon className="size-4" />
+            </RowIcon>
+            <span
+              className={cn(
+                "text-sm group-hover:text-foreground",
+                listsAgents ? "text-muted-foreground" : "text-foreground",
+              )}
+            >
+              {listsAgents ? gt`Add more agents` : gt`Set up an agent`}
+            </span>
+            {showMore ? null : <AgentLogoStack providers={available} acp={acpAllowed} />}
+            <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsiblePanel>
+            <div className="grid grid-cols-1 gap-x-8 pb-1 sm:grid-cols-2">
+              {available.map((provider) => (
+                <AgentRow
+                  key={provider.instanceId}
+                  provider={provider}
+                  state={stateOf(provider)}
+                  compact
+                  action={actionFor(provider)}
+                />
+              ))}
+            </div>
+            {acpAllowed ? (
+              <div className="relative flex min-h-11 items-center gap-3 px-3 py-2 before:pointer-events-none before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-border/50 before:content-[''] sm:px-4 sm:before:inset-x-4">
+                <RowIcon>
+                  <ACPRegistryIcon className="size-4" />
+                </RowIcon>
+                <span className="min-w-0 flex-1 text-sm text-muted-foreground">
+                  <T>More agents in the ACP Registry</T>
+                </span>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!canManageProviders}
+                  onClick={() => setAddingProvider(true)}
+                >
+                  <T>Browse</T>
+                </Button>
               </div>
-              {acpAllowed ? (
-                <div className="flex min-h-9 items-center gap-3">
-                  <RowIcon>
-                    <ACPRegistryIcon className="size-4" />
-                  </RowIcon>
-                  <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-                    <T>More agents in the ACP Registry</T>
-                  </span>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={!canManageProviders}
-                    onClick={() => setAddingProvider(true)}
-                  >
-                    <T>Browse</T>
-                  </Button>
-                </div>
-              ) : null}
-            </CollapsiblePanel>
-          </Collapsible>
-          {isPrimary ? <CliPathSetup /> : null}
-          {terminalSession !== null ? (
-            <AgentInstallTerminal
-              key={`${terminalSession.environmentId}:${terminalSession.providerInstanceId}:${terminalSession.command}`}
-              session={terminalSession}
-              onCommandFinished={() =>
-                void refreshProviders({
-                  environmentId,
-                  input: { instanceId: terminalSession.providerInstanceId },
-                })
-              }
-              onClose={() => closeTerminalFor(terminalSession.providerInstanceId)}
-            />
-          ) : null}
-          {addingProvider ? (
-            <AddProviderInstanceDialog
-              open
-              environmentId={environmentId}
-              environmentLabel={label}
-              showMoreProviders
-              onOpenChange={setAddingProvider}
-              offerChatGptAccount={false}
-              onCreated={(_instanceId, driver) => {
-                void refreshProviders({ environmentId, input: {} });
-                // A new Claude Code, Codex, or Pi instance can bring more history to import.
-                if (isImportSource(driver)) onImportSourceEnabled();
-              }}
-            />
-          ) : null}
-        </WelcomeSection>
-      </div>
+            ) : null}
+          </CollapsiblePanel>
+        </Collapsible>
+        {isPrimary ? <CliPathSetup /> : null}
+        {terminalSession !== null ? (
+          <AgentInstallTerminal
+            key={`${terminalSession.environmentId}:${terminalSession.providerInstanceId}:${terminalSession.command}`}
+            session={terminalSession}
+            onCommandFinished={() =>
+              void refreshProviders({
+                environmentId,
+                input: { instanceId: terminalSession.providerInstanceId },
+              })
+            }
+            onClose={() => closeTerminalFor(terminalSession.providerInstanceId)}
+          />
+        ) : null}
+        {addingProvider ? (
+          <AddProviderInstanceDialog
+            open
+            environmentId={environmentId}
+            environmentLabel={label}
+            showMoreProviders
+            onOpenChange={setAddingProvider}
+            offerChatGptAccount={false}
+            onCreated={(_instanceId, driver) => {
+              void refreshProviders({ environmentId, input: {} });
+              // A new Claude Code, Codex, or Pi instance can bring more history to import.
+              if (isImportSource(driver)) onImportSourceEnabled();
+            }}
+          />
+        ) : null}
+      </WelcomeSection>
     </>
   );
 }
@@ -1011,7 +1018,7 @@ function FindProjectsSection({
   if (importSourceCount === 0) return null;
   return (
     <WelcomeSection title={gt`Projects`}>
-      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 py-1">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
         <RowIcon>
           <FolderSearchIcon className="size-4" />
         </RowIcon>
@@ -1030,7 +1037,10 @@ function FindProjectsSection({
           <T>Find my projects</T>
         </Button>
       </div>
-      <label htmlFor={usageCheckboxId} className="flex items-center gap-3 py-1 ps-8 text-xs">
+      <label
+        htmlFor={usageCheckboxId}
+        className="flex items-center gap-3 py-3 ps-11 pe-3 text-xs sm:ps-12 sm:pe-4"
+      >
         <RowIcon>
           <Checkbox
             id={usageCheckboxId}
@@ -1080,7 +1090,7 @@ function ProjectsSection({
   if (scan.isPending && candidates.length === 0) {
     return (
       <WelcomeSection title={gt`Projects`}>
-        <p className="text-sm leading-10 text-muted-foreground">
+        <p className="px-3 py-3 text-sm text-muted-foreground sm:px-4">
           <T>
             Looking for projects in your <Var>{importSourcesLabel}</Var> history…
           </T>
@@ -1098,7 +1108,7 @@ function ProjectsSection({
       <WelcomeSection title={gt`Projects`}>
         <div
           role="alert"
-          className="flex min-h-10 items-center justify-between gap-3 text-sm text-muted-foreground"
+          className="flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm text-muted-foreground sm:px-4"
         >
           <span>{gt`Could not check projects. ${{ error: scan.error }}`}</span>
           {retry}
@@ -1109,7 +1119,7 @@ function ProjectsSection({
   if (candidates.length === 0) {
     return scan.data?.truncated ? (
       <WelcomeSection title={gt`Projects`}>
-        <p className="text-xs leading-10 text-muted-foreground" role="status">
+        <p className="px-3 py-3 text-xs text-muted-foreground sm:px-4" role="status">
           {m(SCAN_LIMIT_MESSAGE)}
         </p>
       </WelcomeSection>
@@ -1128,7 +1138,7 @@ function ProjectsSection({
     !(selected.length === defaultKeys.length && defaultKeys.every((key) => selectedKeys.has(key)));
   return (
     <WelcomeSection title={gt`Projects`}>
-      <div className="flex min-h-10 items-center gap-3 py-1">
+      <div className="flex min-h-12 items-center gap-3 px-3 py-3 sm:px-4">
         <label className="flex min-w-0 flex-1 items-center gap-3">
           <RowIcon>
             <Checkbox
@@ -1181,7 +1191,7 @@ function ProjectsSection({
       </div>
       {reviewing && canWrite ? (
         // The negative margin lines the list's checkboxes up with the one above it.
-        <fieldset className="-mx-1.5 mt-1 min-w-0" disabled={isImporting}>
+        <fieldset className="min-w-0 px-3 pb-3 sm:px-4" disabled={isImporting}>
           <div className="flex items-center justify-between gap-3 px-2 text-xs text-muted-foreground">
             <span role="status">
               {gt`${plural(
@@ -1223,21 +1233,21 @@ function ProjectsSection({
         </fieldset>
       ) : null}
       {scan.data?.truncated ? (
-        <p className="pl-8 text-xs text-muted-foreground" role="status">
+        <p className="px-3 pb-3 text-xs text-muted-foreground sm:px-4" role="status">
           {m(SCAN_LIMIT_MESSAGE)}
         </p>
       ) : null}
       {scan.error !== null ? (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 pl-8 text-sm text-muted-foreground"
+          className="flex items-center justify-between gap-3 px-3 pb-3 text-sm text-muted-foreground sm:px-4"
         >
           <span>{gt`Could not check projects again. ${{ error: scan.error }}`}</span>
           {retry}
         </div>
       ) : null}
       {visibleImportError ? (
-        <p className="pt-1 pl-8 text-sm text-destructive">{m(visibleImportError)}</p>
+        <p className="px-3 pb-3 text-sm text-destructive sm:px-4">{m(visibleImportError)}</p>
       ) : null}
     </WelcomeSection>
   );
@@ -1249,7 +1259,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
   return (
     <WelcomeSection title={gt`Phone`}>
       <Collapsible open={open} onOpenChange={setOpen}>
-        <div className="flex min-h-10 items-center gap-3 py-1">
+        <div className="flex min-h-12 items-center gap-3 px-3 py-3 sm:px-4">
           <RowIcon>
             <SmartphoneIcon className="size-4" />
           </RowIcon>
@@ -1262,7 +1272,7 @@ function PhoneSection({ environmentId }: { readonly environmentId: EnvironmentId
           </CollapsibleTrigger>
         </div>
         <CollapsiblePanel>
-          <div className="flex items-center gap-8 pt-2 pb-3 pl-8">
+          <div className="flex items-center gap-8 pt-1 pb-4 ps-11 pe-3 sm:ps-12 sm:pe-4">
             <ol className="min-w-0 flex-1 space-y-5">
               <PhoneStep step={1}>
                 <p className="text-sm text-foreground">
@@ -1582,7 +1592,7 @@ function AgentInstallTerminal({
   return (
     <div
       data-thread-terminal-drawer
-      className="mt-4 overflow-hidden rounded-lg border border-border/70 bg-background text-foreground"
+      className="mx-3 mb-3 overflow-hidden rounded-lg border border-border/70 bg-background text-foreground sm:mx-4"
     >
       <div className="flex items-center justify-between border-b border-border/60 bg-background/60 px-3 py-1.5">
         <span className="text-2xs font-medium text-muted-foreground">
@@ -2196,7 +2206,7 @@ function CliPathSetup() {
   const setup = state?.pathSetup;
   if (!setup) return null;
   return (
-    <div className="flex min-h-10 items-center gap-3">
+    <div className="flex min-h-12 items-center gap-3 px-3 py-2.5 sm:px-4">
       <RowIcon>
         <TerminalIcon className="size-4" />
       </RowIcon>

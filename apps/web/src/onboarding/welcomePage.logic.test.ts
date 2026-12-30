@@ -35,6 +35,7 @@ describe("groupWelcomeAgents", () => {
         provider("Pi", { enabled: false, status: "disabled" }),
         provider("Grok", { installed: false, status: "error", auth: { status: "unknown" } }),
         provider("Claude"),
+        // Cursor is Grok Build. It is still being checked, and still listed with the setup agents.
         provider("Cursor", { installed: false, status: "warning", auth: { status: "unknown" } }),
         // Dev servers always have this one ready; it must not count as a set-up agent.
         { ...provider("Replay"), instanceId: ProviderInstanceId.make("devReplay") },
@@ -44,18 +45,29 @@ describe("groupWelcomeAgents", () => {
       allowAll,
     );
 
+    expect(names(groups.firstClass)).toEqual(["Cursor"]);
     expect(names(groups.found)).toEqual(["Claude", "Kiro", "Zeta"]);
-    // Cursor is still being checked; it stays listed instead of disappearing.
-    expect(names(groups.available)).toEqual(["Cursor", "Grok", "Pi", "Replay"]);
+    expect(names(groups.available)).toEqual(["Grok", "Pi", "Replay"]);
     expect(groups.checking).toBe(true);
     expect(groups.readyCount).toBe(2);
   });
 
-  it("puts Claude Code, Codex, and Antigravity first in that order, whatever their state", () => {
+  it("puts the default setup agents first in that order, whatever their state", () => {
     const named = (name: string, driver: string, overrides: Partial<ServerProvider> = {}) =>
       provider(name, { driver: ProviderDriverKind.make(driver), ...overrides });
     const groups = groupWelcomeAgents(
       [
+        named("OpenCode", "opencode", {
+          instanceId: ProviderInstanceId.make("opencode"),
+          enabled: false,
+          status: "disabled",
+        }),
+        named("GrokBuild", "cursor", {
+          displayName: "Grok Build",
+          instanceId: ProviderInstanceId.make("cursor"),
+          enabled: false,
+          status: "disabled",
+        }),
         named("Antigravity", "antigravity", { enabled: false, status: "disabled" }),
         // A second Codex account is listed like any other agent; the default instance leads.
         named("Codex_Work", "codex"),
@@ -73,7 +85,13 @@ describe("groupWelcomeAgents", () => {
       allowAll,
     );
 
-    expect(names(groups.firstClass)).toEqual(["Claude", "Codex", "Antigravity"]);
+    expect(names(groups.firstClass)).toEqual([
+      "Claude",
+      "Codex",
+      "Antigravity",
+      "Grok Build",
+      "OpenCode",
+    ]);
     expect(names(groups.found)).toEqual(["Codex_Work", "Pi"]);
     expect(groups.readyCount).toBe(3);
   });

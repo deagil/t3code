@@ -13,7 +13,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { plaintextStorageQuestion } from "@t3tools/client-runtime/provider-sign-in";
 import { vendorInstallerNote } from "@t3tools/client-runtime/provider-install";
-import { vendorCliInstallCommand } from "@t3tools/shared/vendorCliInstall";
+import {
+  isVendorCliInstallDriver,
+  vendorCliInstallCommand,
+} from "@t3tools/shared/vendorCliInstall";
 import type * as Atom from "effect/reactivity/Atom";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -36,7 +39,7 @@ import {
   type AgentSetupStep,
   type WelcomeSetupStep,
 } from "../../onboarding/welcomeSetup.logic";
-import { isFirstClassAgentDriver, welcomeAgentState } from "../../onboarding/welcomePage.logic";
+import { welcomeAgentState } from "../../onboarding/welcomePage.logic";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -101,7 +104,12 @@ export function AgentRowLayout({
 }) {
   const name = agentName(provider);
   return (
-    <div className={cn("flex items-center gap-3", compact ? "min-h-9" : "min-h-10 py-1")}>
+    <div
+      className={cn(
+        "flex items-center gap-3 px-3 sm:px-4",
+        compact ? "min-h-11" : "min-h-12 py-2.5",
+      )}
+    >
       <RowIcon>
         <ProviderInstanceIcon
           driverKind={provider.driver}
@@ -726,7 +734,7 @@ function OpenAgentSetup({
           </Button>
         }
       />
-      <ol className="mb-3 ml-8 grid gap-3 pt-1">
+      <ol className="mb-3 ml-8 grid gap-3 px-3 pt-1 sm:px-4">
         {steps.map((step, index) => (
           <StepItem
             key={step.kind}
@@ -973,7 +981,7 @@ function StepBody({
       const startError = setup.installErrors.get(instanceId) ?? null;
       const failed = startError !== null || install?.phase === "failed";
       const installerNote = vendorInstallerNote(provider, install);
-      const command = isFirstClassAgentDriver(provider.driver)
+      const command = isVendorCliInstallDriver(provider.driver)
         ? vendorCliInstallCommand(provider.driver, platform)
         : null;
       return (

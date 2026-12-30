@@ -94,6 +94,17 @@ describe("welcomeSetupStep", () => {
     expect(step({ ...notInstalled, setup: { canInstall: false, canAuthenticate: true } })).toBe(
       "done",
     );
+    // OpenCode has no in-app installer; Welcome still opens a terminal with the vendor command.
+    expect(
+      welcomeSetupStep(
+        {
+          ...codex({ ...notInstalled, setup: { canInstall: false, canAuthenticate: false } }),
+          driver: ProviderDriverKind.make("opencode"),
+        },
+        undefined,
+        false,
+      ),
+    ).toBe("terminalInstall");
     // Claude Code and Codex report a missing sign-in. A failed check may be a working API key, so
     // it keeps its message; Antigravity verifies credentials only on first use.
     const unverified = {

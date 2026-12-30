@@ -9,7 +9,7 @@ The Welcome page runs on a fresh local installation to help you verify an agent,
 
 ## Agents
 
-Claude Code, Codex, and Antigravity are always listed first. Other agents on the computer follow, then **Add more agents** for everything else.
+Claude Code, Codex, Antigravity, Grok Build, and OpenCode are always listed first, in that order. Other agents on the computer follow, then **Add more agents** for everything else.
 
 **Set up** opens one agent and walks you through numbered steps. Only one agent is open at a time.
 

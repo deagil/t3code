@@ -65,7 +65,9 @@ export function welcomeSetupStep(
     // An older server sends no `setup`. One that cannot install this instance, such as one with a
     // custom binary path, leaves it to Settings: the terminal would install the default CLI.
     if (provider.setup === undefined) return "terminalInstall";
-    return provider.setup.canInstall ? "install" : "done";
+    if (provider.setup.canInstall) return "install";
+    // OpenCode has no in-app installer, so Welcome still walks through the vendor command.
+    return provider.driver === "opencode" ? "terminalInstall" : "done";
   }
   // Claude Code and Codex report a missing sign-in, so a failed check there may be an API key or
   // endpoint that works; it shows its message instead. Other agents, such as Antigravity, verify
