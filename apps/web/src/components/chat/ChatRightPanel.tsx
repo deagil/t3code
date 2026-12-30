@@ -3,7 +3,7 @@ import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
 import { useThreadPreviewState } from "../../previewStateStore";
 import { RightPanelSheet } from "../RightPanelSheet";
-import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
+import { RightPanelTabs, type RightPanelTabsProps } from "../rightPanelTabBar";
 
 type ChatRightPanelProps = Omit<
   RightPanelTabsProps,

@@ -23,12 +23,22 @@ import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import type { PullRequestState } from "@t3tools/contracts/pullRequest";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
-import { Tab, TabList, Tabs, type ShapeOptions, type TabMove } from "seam-tabs";
+import { closestCenter, DndContext, type DragEndEvent, useSensor, useSensors } from "@dnd-kit/core";
+import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from "@dnd-kit/modifiers";
+import {
+  horizontalListSortingStrategy,
+  SortableContext,
+  type SortingStrategy,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import {
   Bot,
   CircleDotIcon,
   Smartphone,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileDiff,
   Files,
   Globe2,
@@ -45,9 +55,11 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -80,6 +92,8 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { useBrowserDefaults } from "~/browser/browserDefaults";
+import { ScrollArea } from "~/components/ui/scroll-area";
+import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { useTheme } from "~/hooks/useTheme";
 import { useDeviceState } from "~/state/device";
@@ -92,10 +106,6 @@ import {
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
-import {
-  previewPageTabChromeStyle,
-  previewPageToolbarChromeStyle,
-} from "~/browser/previewPageChromeStyle";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
@@ -105,7 +115,9 @@ import { preventThumbButtonFocus, takeThumbButtonNavigation } from "./preview/th
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
+import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+import { observeResize } from "~/lib/observeResize";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { textDirection } from "~/textDirection";
@@ -248,12 +260,12 @@ type TabContextMenuAction =
   | "close-to-right"
   | "close-all";
 
-const RIGHT_PANEL_SEAM_SHAPE: ShapeOptions = {
-  radius: 8,
-  flare: 6,
-  surfaceRadius: 12,
-  inset: [2, 3],
-};
+const TAB_SCROLL_EDGE_TOLERANCE = 1;
+const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableAncestor];
+
+function tabScrollViewport(root: HTMLDivElement | null): HTMLDivElement | null {
+  return root?.querySelector<HTMLDivElement>('[data-slot="scroll-area-viewport"]') ?? null;
+}
 
 function previewTabIdOf(
   surface: RightPanelSurface,
@@ -716,24 +728,6 @@ function sameOrigin(left: string, right: string): boolean {
   }
 }
 
-function previewTabFaviconBadge(pageColor: string | null): boolean {
-  return pageColor !== null && pageColor.toLowerCase() !== "#ffffff";
-}
-
-function previewPageColorOf(
-  surface: RightPanelSurface | undefined,
-  sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
-  desktopByTabId: Readonly<Record<string, DesktopPreviewOverlay>>,
-): string | null {
-  if (surface?.kind !== "preview" || !surface.resourceId) return null;
-  const snapshot = sessions[surface.resourceId];
-  if (!snapshot || snapshot.navStatus._tag !== "Success") return null;
-  const overlay = desktopByTabId[snapshot.tabId];
-  if (overlay?.pageColor) return overlay.pageColor;
-  if (overlay && overlay.navStatus._tag !== "Success") return null;
-  return snapshot.pageColor ?? null;
-}
-
 function previewFaviconOf(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
@@ -981,27 +975,115 @@ function PullRequestSurfaceIcon({
   return <presentation.Icon className={cn("size-3 shrink-0", presentation.toneClassName)} />;
 }
 
+function tabSortingStrategy(selectionStart: number, selectionLength: number): SortingStrategy {
+  if (selectionLength < 2) return horizontalListSortingStrategy;
+  const selectionEnd = selectionStart + selectionLength - 1;
+  return (input) => {
+    const { activeIndex, overIndex, index, rects } = input;
+    if (activeIndex < selectionStart || activeIndex > selectionEnd) {
+      return horizontalListSortingStrategy(input);
+    }
+    const first = rects[selectionStart];
+    const last = rects[selectionEnd];
+    const second = rects[selectionStart + 1];
+    if (!first || !last || !second) return null;
+    const stride = last.right - first.left + (second.left - first.right);
+    if (index > selectionEnd && index <= overIndex) {
+      return { x: -stride, y: 0, scaleX: 1, scaleY: 1 };
+    }
+    if (index < selectionStart && index >= overIndex) {
+      return { x: stride, y: 0, scaleX: 1, scaleY: 1 };
+    }
+    return null;
+  };
+}
+
+// `touchNone` keeps the same start distance for a finger as for a mouse.
+const TAB_SENSOR_OPTIONS = {
+  distance: 6,
+  touchNone: true,
+  ignoreLoneMove: true,
+  commitReleasePosition: true,
+  onAttach: () => {},
+  onFinish: () => {},
+};
+
+function SortableTabList(props: {
+  surfaces: readonly RightPanelSurface[];
+  selectedIds: readonly string[];
+  onClearSelection: () => void;
+  onMove: RightPanelTabsProps["onMoveSurfaces"];
+  children: ReactNode;
+}) {
+  const sensors = useSensors(useSensor(SidebarPointerSensor, TAB_SENSOR_OPTIONS));
+  const mounted = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the document-level pointer sensor can finish after this list unmounts
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const surfaceIds = props.surfaces.map((surface) => surface.id);
+  const { onMove, selectedIds } = props;
+  const strategy = tabSortingStrategy(
+    surfaceIds.findIndex((id) => id === selectedIds[0]),
+    selectedIds.length,
+  );
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!mounted.current || !over) return;
+    const activeId = String(active.id);
+    const targetId = String(over.id);
+    const movingIds = selectedIds.includes(activeId) ? selectedIds : [activeId];
+    if (!movingIds.includes(targetId)) onMove?.(movingIds, targetId);
+  };
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={TAB_DRAG_MODIFIERS}
+      onDragStart={({ active }) => {
+        if (mounted.current && !selectedIds.includes(String(active.id))) props.onClearSelection();
+      }}
+      onDragEnd={handleDragEnd}
+    >
+      <SortableContext items={surfaceIds} strategy={strategy}>
+        {props.children}
+      </SortableContext>
+    </DndContext>
+  );
+}
+
 interface RightPanelTabHandlers {
   onKeepFile: (relativePath: string) => void;
   onActivate: (surface: RightPanelSurface, extendSelection: boolean) => void;
   onClose: (surface: RightPanelSurface) => void;
+  onAuxClick: (event: ReactMouseEvent, surface: RightPanelSurface) => void;
   onContextMenu: (event: ReactMouseEvent, surface: RightPanelSurface) => void;
   onStartRename: (surfaceId: string) => void;
   onFinishRename: (surfaceId: string, title: string) => void;
+}
+
+// Chromium on Linux only suppresses primary-selection paste when mouseup is cancelled.
+function preventTabMiddleButtonDefault(event: ReactMouseEvent) {
+  if (event.button !== 1) return;
+  event.preventDefault();
 }
 
 // Stable handlers and per-tab values let the compiler reuse tabs across parent renders.
 function RightPanelTab(
   props: RightPanelTabHandlers & {
     surface: RightPanelSurface;
+    dragDisabled: boolean;
     active: boolean;
     selected: boolean;
+    tabListRef: RefObject<HTMLDivElement | null>;
     pending: boolean;
     title: string;
     audio: TabAudioState;
+    audioRuntimeTabId: string | null;
     previewUrl: string | null;
     previewCapturedUrl: string | null;
-    faviconBadge: boolean;
     theme: "light" | "dark";
     environmentId: EnvironmentId | null;
     pullRequestStatusSeed: PullRequestTabStatusSeed | undefined;
@@ -1016,13 +1098,34 @@ function RightPanelTab(
   const {
     surface,
     audio,
+    audioRuntimeTabId,
     onActivate,
     onKeepFile,
     onClose,
+    onAuxClick,
     onContextMenu,
     onStartRename,
     onFinishRename,
   } = props;
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: surface.id,
+    disabled: props.dragDisabled,
+  });
+  const translation = CSS.Translate.toString(transform);
+  const { tabListRef } = props;
+  const groupTranslation = props.selected && isDragging ? translation : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- shares the applied drag transform with selected peers before paint, including during autoscroll
+  useLayoutEffect(() => {
+    if (groupTranslation === undefined) return;
+    const strip = tabListRef.current;
+    if (!strip) return;
+    strip.setAttribute("data-dragging-selection", "");
+    strip.style.setProperty("--selected-tab-drag-transform", groupTranslation);
+    return () => {
+      strip.removeAttribute("data-dragging-selection");
+      strip.style.removeProperty("--selected-tab-drag-transform");
+    };
+  }, [groupTranslation, tabListRef]);
   const sideChatShellAtom =
     surface.kind === "thread" && props.environmentId !== null
       ? environmentThreadShells.quietThreadShellAtom(
@@ -1043,73 +1146,50 @@ function RightPanelTab(
           ? "needs input"
           : "running";
   const tabActivityState = sideChatState ?? subagentsTabState;
-  const icon = (
-    <span
-      className={cn(
-        "relative flex size-4 shrink-0 items-center justify-center",
-        props.faviconBadge && "rounded-sm bg-white text-black",
-      )}
-    >
-      <SurfaceIcon
-        surface={surface}
-        previewUrl={props.previewUrl}
-        previewCapturedUrl={props.previewCapturedUrl}
-        theme={props.theme}
-        environmentId={props.environmentId}
-        pullRequestStatusSeed={props.pullRequestStatusSeed}
-        subagentsStatus={props.subagentsStatus}
-      />
-      {props.pending ? (
-        <span
-          className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
-          aria-hidden
+  const content = (
+    <>
+      <PanelTabCloseButton label={gt`Close ${{ title }}`} onClick={() => onClose(surface)}>
+        <SurfaceIcon
+          surface={surface}
+          previewUrl={props.previewUrl}
+          previewCapturedUrl={props.previewCapturedUrl}
+          theme={props.theme}
+          environmentId={props.environmentId}
+          pullRequestStatusSeed={props.pullRequestStatusSeed}
+          subagentsStatus={props.subagentsStatus}
         />
-      ) : null}
-    </span>
-  );
-  const end =
-    audio === "none" ? undefined : audio === "muted" ? (
-      <VolumeOffIcon className="size-3 shrink-0 opacity-75" aria-hidden />
-    ) : (
-      <Volume2Icon className="size-3 shrink-0 opacity-75" aria-hidden />
-    );
-  const tabElement = (
-    <Tab
-      value={surface.id}
-      icon={icon}
-      end={end}
-      closeLabel={gt`Close ${{ title }}`}
-      onClose={() => onClose(surface)}
-      data-active-tab={props.active}
-      data-selected-tab={props.selected || undefined}
-      aria-label={
-        tabActivityState === null
-          ? undefined
-          : gt`${{ title }}, ${{ state: messages(SIDE_CHAT_STATE_LABELS[tabActivityState]) }}`
-      }
-      onClick={(event) => {
-        if (!event.shiftKey) return;
-        event.preventDefault();
-        onActivate(surface, true);
-      }}
-      onDoubleClick={(event) => {
-        if (!event.shiftKey && isPreviewFileSurface(surface)) {
-          onKeepFile(surface.relativePath);
-        }
-        if (!event.shiftKey && surface.kind === "device" && props.canRename) {
-          onStartRename(surface.id);
-        }
-      }}
-      onContextMenu={(event) => onContextMenu(event, surface)}
-      onPointerEnter={props.active ? undefined : () => preloadRightPanelSurface(surface.kind)}
-      onFocus={props.active ? undefined : () => preloadRightPanelSurface(surface.kind)}
-      className={cn(
-        "cursor-pointer",
-        props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
-        props.selected &&
-          "text-foreground underline decoration-primary/70 decoration-2 underline-offset-4",
+        {props.pending ? (
+          <span
+            className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
+            aria-hidden
+          />
+        ) : null}
+      </PanelTabCloseButton>
+      {audio === "none" || !audioRuntimeTabId ? null : (
+        <SharedTooltipTrigger
+          render={
+            <button
+              type="button"
+              className="cursor-pointer flex size-4 shrink-0 items-center justify-center rounded-sm hover:bg-muted"
+              aria-label={audio === "muted" ? gt`Unmute ${{ title }}` : gt`Mute ${{ title }}`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                void previewBridge
+                  ?.setAudioMuted(audioRuntimeTabId, audio !== "muted")
+                  .catch(() => undefined);
+              }}
+            >
+              {audio === "muted" ? (
+                <VolumeOffIcon className="size-3" />
+              ) : (
+                <Volume2Icon className="size-3" />
+              )}
+            </button>
+          }
+          label={audio === "muted" ? gt`Unmute tab` : gt`Mute tab`}
+        />
       )}
-    >
       {props.renaming ? (
         <input
           aria-label={gt`Device tab name`}
@@ -1120,8 +1200,6 @@ function RightPanelTab(
             element?.focus();
             element?.select();
           }}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
           onInput={(event) => {
             event.currentTarget.dir = textDirection(event.currentTarget.value) ?? "auto";
           }}
@@ -1137,31 +1215,92 @@ function RightPanelTab(
           }}
         />
       ) : (
-        <span
-          className={cn("truncate", isPreviewFileSurface(surface) && "italic")}
-          dir={sideChatTitle === null && surface.kind !== "device" ? "auto" : textDirection(title)}
-        >
-          {title}
-        </span>
+        <SharedTooltipTrigger
+          render={
+            <button
+              type="button"
+              onDoubleClick={(event) => {
+                if (!event.shiftKey && isPreviewFileSurface(surface)) {
+                  onKeepFile(surface.relativePath);
+                }
+                if (!event.shiftKey && surface.kind === "device" && props.canRename) {
+                  onStartRename(surface.id);
+                }
+              }}
+              className="cursor-pointer flex min-w-0 items-center before:absolute before:inset-0 before:-z-10 before:rounded-md"
+              aria-pressed={props.active || props.selected}
+              aria-label={
+                tabActivityState === null
+                  ? undefined
+                  : gt`${{ title }}, ${{ state: messages(SIDE_CHAT_STATE_LABELS[tabActivityState]) }}`
+              }
+              onPointerEnter={
+                props.active ? undefined : () => preloadRightPanelSurface(surface.kind)
+              }
+              onFocus={props.active ? undefined : () => preloadRightPanelSurface(surface.kind)}
+              onClick={(event) => onActivate(surface, event.shiftKey)}
+            >
+              <span
+                className={cn("truncate", isPreviewFileSurface(surface) && "italic")}
+                dir={
+                  sideChatTitle === null && surface.kind !== "device"
+                    ? "auto"
+                    : textDirection(title)
+                }
+              >
+                {title}
+              </span>
+            </button>
+          }
+          label={
+            surface.kind === "device" ? (
+              <DeviceTabTooltip
+                surface={surface}
+                environmentId={props.environmentId}
+                title={title}
+              />
+            ) : sideChatTitle === null ? (
+              title
+            ) : (
+              <div dir={textDirection(title)}>{title}</div>
+            )
+          }
+        />
       )}
-    </Tab>
+    </>
   );
-
-  if (props.renaming) return tabElement;
-
   return (
-    <SharedTooltipTrigger
-      render={tabElement}
-      label={
-        surface.kind === "device" ? (
-          <DeviceTabTooltip surface={surface} environmentId={props.environmentId} title={title} />
-        ) : sideChatTitle === null ? (
-          title
-        ) : (
-          <div dir={textDirection(title)}>{title}</div>
-        )
-      }
-    />
+    <div
+      data-active-tab={props.active}
+      data-selected-tab={props.selected || undefined}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onActivate(surface, event.shiftKey);
+      }}
+      onMouseDown={preventTabMiddleButtonDefault}
+      onMouseUp={preventTabMiddleButtonDefault}
+      onAuxClick={(event) => onAuxClick(event, surface)}
+      onContextMenu={(event) => onContextMenu(event, surface)}
+      {...listeners}
+      ref={setNodeRef}
+      style={{ transform: translation, transition }}
+      className={cn(
+        "cursor-pointer group/tab relative isolate flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
+        props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
+        props.active
+          ? "bg-accent text-foreground"
+          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+        props.selected &&
+          "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/50 hover:bg-primary/20",
+        props.selected &&
+          !isDragging &&
+          "in-data-dragging-selection:relative in-data-dragging-selection:z-10 in-data-dragging-selection:transform-(--selected-tab-drag-transform)! in-data-dragging-selection:transition-none!",
+        (props.active || props.selected) &&
+          "forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+        isDragging && "relative z-10",
+      )}
+    >
+      {content}
+    </div>
   );
 }
 
@@ -1169,12 +1308,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
-  const pageColor = previewPageColorOf(focusedSurface, props.previewSessions, props.desktopByTabId);
-  const tabChromeStyle = pageColor ? previewPageTabChromeStyle(pageColor) : undefined;
-  const toolbarChromeStyle = pageColor ? previewPageToolbarChromeStyle(pageColor) : undefined;
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
+  const tabListRef = useRef<HTMLDivElement>(null);
   const addSurfaceTriggerRef = useRef<HTMLButtonElement>(null);
   const [renamingDevice, setRenamingDevice] = useState<string | null>(null);
   const [selection, setSelection] = useState<{
@@ -1183,6 +1320,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     endId: string;
   } | null>(null);
   const [addSurfaceMenuOpen, setAddSurfaceMenuOpen] = useState(false);
+  const [tabScrollState, setTabScrollState] = useState({
+    hasOverflow: false,
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
   const anchorIndex = selection
     ? props.surfaces.findIndex((surface) => surface.id === selection.anchorId)
     : -1;
@@ -1209,6 +1351,35 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       return true;
     },
   }));
+
+  const updateTabScrollState = (viewport: HTMLDivElement, availableWidth: number) => {
+    // The arrows take up space in the strip only while the tabs overflow.
+    const hasOverflow = viewport.scrollWidth - availableWidth > TAB_SCROLL_EDGE_TOLERANCE;
+    const canScrollLeft = hasOverflow && viewport.scrollLeft > TAB_SCROLL_EDGE_TOLERANCE;
+    const canScrollRight =
+      hasOverflow &&
+      viewport.scrollLeft + viewport.clientWidth < viewport.scrollWidth - TAB_SCROLL_EDGE_TOLERANCE;
+    setTabScrollState((current) => {
+      if (
+        current.hasOverflow === hasOverflow &&
+        current.canScrollLeft === canScrollLeft &&
+        current.canScrollRight === canScrollRight
+      ) {
+        return current;
+      }
+      return { hasOverflow, canScrollLeft, canScrollRight };
+    });
+  };
+
+  const scrollTabs = (direction: -1 | 1) => {
+    const viewport = tabScrollViewport(tabListRef.current);
+    if (!viewport) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    viewport.scrollBy({
+      left: direction * Math.max(120, viewport.clientWidth * 0.75),
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  };
 
   const addSurfaceActions = [
     {
@@ -1471,6 +1642,12 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         break;
     }
   };
+  const handleTabAuxClick = (event: ReactMouseEvent, surface: RightPanelSurface) => {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    event.stopPropagation();
+    props.onCloseSurface(surface);
+  };
   const onActivateTab = useStableCallback(
     (surface: RightPanelSurface, extendSelection: boolean) => {
       if (extendSelection && focusedSurface) {
@@ -1489,6 +1666,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const onKeepFileTab = useStableCallback((relativePath: string) => {
     props.onKeepFile?.(relativePath);
   });
+  const onTabAuxClick = useStableCallback(handleTabAuxClick);
   const onTabContextMenu = useStableCallback(
     (event: ReactMouseEvent, surface: RightPanelSurface) => {
       void handleTabContextMenu(event, surface);
@@ -1499,119 +1677,53 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     props.onRenameDevice?.(surfaceId, title);
     setRenamingDevice(null);
   });
-  const onSeamValueChange = useStableCallback((surfaceId: string) => {
-    const surface = props.surfaces.find((entry) => entry.id === surfaceId);
-    if (surface) onActivateTab(surface, false);
-  });
-  const onSeamClose = useStableCallback((surfaceId: string) => {
-    const surface = props.surfaces.find((entry) => entry.id === surfaceId);
-    if (surface) onCloseTab(surface);
-  });
-  const onSeamReorder = useStableCallback((nextIds: string[], move: TabMove) => {
-    if (!props.onMoveSurfaces || move.type !== "tab") return;
-    const oldIndex = props.surfaces.findIndex((entry) => entry.id === move.value);
-    const newIndex = nextIds.indexOf(move.value);
-    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
-    const movedSurface = props.surfaces[oldIndex];
-    const targetSurface = props.surfaces[newIndex];
-    if (!movedSurface || !targetSurface) return;
-    const isMovingSelection = selectedIds.includes(movedSurface.id);
-    const movingIds = isMovingSelection ? selectedIds : [movedSurface.id];
-    if (!isMovingSelection) clearSelection();
-    if (!movingIds.includes(targetSurface.id)) {
-      props.onMoveSurfaces(movingIds, targetSurface.id);
-    }
-  });
 
-  const isInline = props.mode === "inline";
-  const addSurfaceControl =
-    props.open !== false && canAddSurface ? (
-      <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
-        <SharedTooltipTrigger
-          render={
-            <MenuTrigger
-              ref={addSurfaceTriggerRef}
-              render={
-                <Button
-                  aria-label={gt`Add panel surface`}
-                  className={cn("shrink-0", ownsDesktopTitleBar && "[-webkit-app-region:no-drag]")}
-                  size="icon-xs"
-                  variant="ghost-muted"
-                />
-              }
-            />
-          }
-          label={
-            addSurfaceShortcutLabel
-              ? gt`Add panel surface (${{ shortcut: addSurfaceShortcutLabel }})`
-              : gt`Add panel surface`
-          }
-          side="bottom"
-          disabled={addSurfaceMenuOpen}
-        >
-          <Plus className="size-3.5" />
-        </SharedTooltipTrigger>
-        <MenuPopup
-          align="start"
-          side="bottom"
-          sideOffset={6}
-          onKeyDownCapture={handleAddSurfaceMenuKeyDown}
-        >
-          {addSurfaceActions.map((action) => {
-            const Icon = action.icon;
-            if (action.label === "Browser" && action.available) {
-              return (
-                <MenuSub key={action.label}>
-                  <MenuSubTrigger
-                    className="[&>svg:last-child]:ms-0"
-                    aria-keyshortcuts={action.shortcut}
-                    onClick={(event) => {
-                      const pointerType =
-                        "pointerType" in event.nativeEvent &&
-                        typeof event.nativeEvent.pointerType === "string"
-                          ? event.nativeEvent.pointerType
-                          : undefined;
-                      if (!shouldOpenDefaultBrowserProfileFromMenuClick(pointerType)) return;
-                      setAddSurfaceMenuOpen(false);
-                      action.onClick();
-                    }}
-                  >
-                    <Icon />
-                    {messages(action.label)}
-                    <MenuShortcut>{action.shortcut}</MenuShortcut>
-                  </MenuSubTrigger>
-                  <MenuSubPopup className="max-w-56">
-                    {browserProfiles.map((profile) => (
-                      <MenuItem
-                        key={profile.id}
-                        onClick={() => props.onAddBrowserInProfile(profile.id)}
-                      >
-                        <span className="min-w-0 truncate" dir={textDirection(profile.name)}>
-                          {profile.name}
-                        </span>
-                      </MenuItem>
-                    ))}
-                  </MenuSubPopup>
-                </MenuSub>
-              );
-            }
-            return (
-              <SurfaceMenuItem
-                key={action.label}
-                available={action.available}
-                disabledReason={action.disabledReason}
-                shortcut={action.shortcut}
-                {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
-                onClick={action.onClick}
-              >
-                <Icon />
-                {messages(action.label)}
-              </SurfaceMenuItem>
-            );
-          })}
-        </MenuPopup>
-      </Menu>
-    ) : null;
+  // A newly active tab, or tabs that start overflowing, can sit outside the scrolled strip.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the active tab DOM node into view after it changes or the tab strip starts overflowing
+  useEffect(() => {
+    if (!props.activeSurfaceId || !tabScrollState.hasOverflow) return;
+    const activeTab = tabListRef.current?.querySelector<HTMLElement>("[data-active-tab='true']");
+    activeTab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [props.activeSurfaceId, tabScrollState.hasOverflow]);
+
+  const attachTabStrip = (strip: HTMLDivElement | null) => {
+    const list = strip?.querySelector<HTMLDivElement>("[data-right-panel-tab-list]");
+    const viewport = tabScrollViewport(list ?? null);
+    if (!strip || !list || !viewport) return;
+    tabListRef.current = list;
+
+    const update = () => updateTabScrollState(viewport, strip.clientWidth);
+    // Only a vertical mouse wheel is translated. Horizontal input scrolls natively, since
+    // consuming it keeps Chromium from starting the gesture scroll that swipe navigation tracks.
+    const handleWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      let delta = event.deltaY;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= 16;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= viewport.clientWidth;
+
+      const previousScrollLeft = viewport.scrollLeft;
+      viewport.scrollLeft += delta;
+      if (viewport.scrollLeft === previousScrollLeft) return;
+      event.preventDefault();
+      update();
+    };
+
+    const content = viewport.firstElementChild;
+    const stopObserving = observeResize(
+      content ? [strip, viewport, content] : [strip, viewport],
+      update,
+    );
+    viewport.addEventListener("scroll", update, { passive: true });
+    viewport.addEventListener("wheel", handleWheel, { passive: false });
+    update();
+
+    return () => {
+      tabListRef.current = null;
+      stopObserving();
+      viewport.removeEventListener("scroll", update);
+      viewport.removeEventListener("wheel", handleWheel);
+    };
+  };
 
   return (
     <PreviewPanelShell
@@ -1648,152 +1760,281 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         )
       }
     >
-      <div className={cn("flex min-h-0 flex-1 flex-col", isInline ? "p-2" : "pt-2")}>
-        <Tabs
-          value={props.activeSurfaceId}
-          onValueChange={onSeamValueChange}
-          onClose={onSeamClose}
-          {...(props.onMoveSurfaces && renamingDevice === null ? { onReorder: onSeamReorder } : {})}
-          preset="browser"
-          shape={RIGHT_PANEL_SEAM_SHAPE}
-          motion={false}
-          classNames={{ list: "ps-0!" }}
-          {...(tabChromeStyle ? { style: tabChromeStyle } : {})}
-          className={cn(
-            "flex min-h-0 flex-1 flex-col",
-            "[--seam-surface:var(--right-panel-surface)] [--seam-bar:var(--background)] [--seam-border:var(--border)] [--seam-border-width:1px]",
-            "[--seam-hover:var(--accent)] [--seam-idle:var(--muted)] [--seam-separator:var(--border)]",
-            "[--seam-text:var(--muted-foreground)] [--seam-text-hover:var(--foreground)] [--seam-text-active:var(--foreground)]",
-            "[--seam-focus:var(--ring)] [--seam-shadow:drop-shadow(0_1px_1px_rgb(0_0_0/0.05))_drop-shadow(0_2px_4px_rgb(0_0_0/0.05))] dark:[--seam-shadow:drop-shadow(0_1px_4px_rgb(0_0_0/0.4))]",
-            "[--seam-tab-height:36px] [--seam-tab-min-width:44px] [--seam-tab-max-width:168px] [--seam-tab-padding:10px] [--seam-font-size:12px]",
-            "[&_[data-seam-after]]:flex-1 [&_[data-seam-after]]:justify-between [&_[data-seam-after]]:gap-1 [&_[data-seam-after]]:pl-1",
-          )}
-        >
-          <TabList
-            aria-label={gt`Workspace panel tabs`}
-            data-right-panel-tab-list=""
+      <div
+        className={cn(
+          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
+          props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
+          ownsDesktopTitleBar && "drag-region",
+          ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
+          props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+        )}
+        data-right-panel-tabbar
+      >
+        <div ref={attachTabStrip} className="flex h-full min-w-0 flex-1 items-center gap-1">
+          <ScrollArea
+            radius="none"
+            hideScrollbars
+            scrollFade
+            className="min-w-0 flex-1"
+            data-drag-region-clipped-no-drag={
+              ownsDesktopTitleBar && tabScrollState.hasOverflow ? "" : undefined
+            }
+            data-right-panel-tab-list
             onKeyDown={(event) => {
               if (!hasSelection || event.key !== "Escape" || event.defaultPrevented) return;
               event.preventDefault();
               event.stopPropagation();
               clearSelection();
             }}
-            barProps={{
-              ...({ "data-right-panel-tabbar": "" } as Record<string, string>),
-              className: cn(
-                "min-h-[var(--seam-tab-height)] shrink-0 items-center",
-                isInline && !props.layoutControls ? "pr-20" : "pr-1",
-                ownsDesktopTitleBar && "drag-region",
-                ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
-                isInline && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
-              ),
-            }}
-            after={
-              <>
-                <div className="flex items-center gap-1">{addSurfaceControl}</div>
-                <div
-                  className={cn(
-                    "flex shrink-0 items-center gap-1",
-                    ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
-                  )}
-                >
-                  {props.layoutControls}
-                  {ownsDesktopTitleBar && !props.layoutControls ? (
-                    <span aria-hidden className="hidden w-24 shrink-0 wco:block" />
-                  ) : null}
-                  {ownsDesktopTitleBar ? (
-                    <span
-                      aria-hidden
-                      className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
-                    />
-                  ) : null}
-                </div>
-              </>
-            }
           >
-            {props.surfaces.map((surface) => {
-              const previewTabId = previewTabIdOf(surface, props.previewSessions);
-              const favicon = previewFaviconOf(
-                surface,
-                props.previewSessions,
-                props.desktopByTabId,
-              );
-              return (
-                <RightPanelTab
-                  key={surface.id}
-                  surface={surface}
-                  active={surface.id === props.activeSurfaceId}
-                  selected={selectedIds.includes(surface.id)}
-                  pending={props.pendingSurfaceIds.has(surface.id)}
-                  title={surfaceTitle(
+            <div
+              className={cn(
+                "flex h-full w-max min-w-full items-center gap-1 in-data-dragging-selection:overflow-x-clip",
+                // Native horizontal panning cancels a finger drag even when there's nothing to scroll.
+                props.onMoveSurfaces &&
+                  props.surfaces.length > 1 &&
+                  !tabScrollState.hasOverflow &&
+                  "touch-pan-y touch-pinch-zoom",
+              )}
+            >
+              <SortableTabList
+                key={props.selectionScope}
+                surfaces={props.surfaces}
+                selectedIds={selectedIds}
+                onClearSelection={clearSelection}
+                onMove={props.onMoveSurfaces}
+              >
+                {props.surfaces.map((surface) => {
+                  const previewTabId = previewTabIdOf(surface, props.previewSessions);
+                  const favicon = previewFaviconOf(
                     surface,
                     props.previewSessions,
-                    props.terminalLabelsById,
-                    messages,
-                  )}
-                  audio={tabAudioState(
-                    previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
-                  )}
-                  previewUrl={favicon.url}
-                  previewCapturedUrl={favicon.capturedUrl}
-                  faviconBadge={
-                    surface.id === props.activeSurfaceId && previewTabFaviconBadge(pageColor)
-                  }
-                  theme={resolvedTheme}
-                  environmentId={props.environmentId}
-                  pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
-                  subagentsStatus={props.subagentsStatus}
-                  renaming={renamingDevice === surface.id}
-                  canRename={props.onRenameDevice !== undefined}
-                  ownsDesktopTitleBar={ownsDesktopTitleBar}
-                  onActivate={onActivateTab}
-                  onKeepFile={onKeepFileTab}
-                  onClose={onCloseTab}
-                  onContextMenu={onTabContextMenu}
-                  onStartRename={onStartRenameTab}
-                  onFinishRename={onFinishRenameTab}
-                />
-              );
-            })}
-          </TabList>
-          {/* Positioned for the document panels kept behind the selected tab. */}
-          <div
-            className="relative m-px flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-background [--background:var(--right-panel-surface)] [--terminal-background:var(--right-panel-surface)] transition-[background-color,color] duration-200"
-            data-right-panel-surface-content
-            {...(toolbarChromeStyle
-              ? { style: toolbarChromeStyle, "data-preview-page-chrome": "" }
-              : {})}
-          >
-            {props.activeSurfaceId === null ? (
-              <RightPanelEmptyState
-                open={props.open ?? true}
-                onAddBrowser={props.onAddBrowser}
-                onAddBrowserInProfile={props.onAddBrowserInProfile}
-                browserProfiles={browserProfiles}
-                onAddTerminal={props.onAddTerminal}
-                onAddDiff={props.onAddDiff}
-                onAddFiles={props.onAddFiles}
-                onAddPullRequest={props.onAddPullRequest}
-                onAddPullRequests={props.onAddPullRequests}
-                onAddDevice={props.onAddDevice}
-                onAddSubagents={props.onAddSubagents}
-                onAddSideChat={props.onAddSideChat}
-                browserAvailable={props.browserAvailable}
-                terminalAvailable={props.terminalAvailable}
-                diffAvailable={props.diffAvailable}
-                filesAvailable={props.filesAvailable}
-                pullRequestAvailable={props.pullRequestAvailable}
-                pullRequestsAvailable={props.pullRequestsAvailable}
-                deviceAvailable={props.deviceAvailable}
-                subagentsAvailable={props.subagentsAvailable === true}
-                sideChatAvailable={props.sideChatAvailable === true}
-                sideChatDisabledReason={props.sideChatDisabledReason ?? null}
+                    props.desktopByTabId,
+                  );
+                  return (
+                    <RightPanelTab
+                      key={surface.id}
+                      surface={surface}
+                      dragDisabled={!props.onMoveSurfaces || renamingDevice === surface.id}
+                      active={surface.id === props.activeSurfaceId}
+                      selected={selectedIds.includes(surface.id)}
+                      tabListRef={tabListRef}
+                      pending={props.pendingSurfaceIds.has(surface.id)}
+                      title={surfaceTitle(
+                        surface,
+                        props.previewSessions,
+                        props.terminalLabelsById,
+                        messages,
+                      )}
+                      audio={tabAudioState(
+                        previewTabId ? (props.desktopByTabId[previewTabId] ?? null) : null,
+                      )}
+                      audioRuntimeTabId={
+                        previewTabId ? (props.previewRuntimeTabId?.(previewTabId) ?? null) : null
+                      }
+                      previewUrl={favicon.url}
+                      previewCapturedUrl={favicon.capturedUrl}
+                      theme={resolvedTheme}
+                      environmentId={props.environmentId}
+                      pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
+                      subagentsStatus={props.subagentsStatus}
+                      renaming={renamingDevice === surface.id}
+                      canRename={props.onRenameDevice !== undefined}
+                      ownsDesktopTitleBar={ownsDesktopTitleBar}
+                      onActivate={onActivateTab}
+                      onKeepFile={onKeepFileTab}
+                      onClose={onCloseTab}
+                      onAuxClick={onTabAuxClick}
+                      onContextMenu={onTabContextMenu}
+                      onStartRename={onStartRenameTab}
+                      onFinishRename={onFinishRenameTab}
+                    />
+                  );
+                })}
+              </SortableTabList>
+              {props.open !== false && canAddSurface ? (
+                <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
+                  <SharedTooltipTrigger
+                    render={
+                      <MenuTrigger
+                        ref={addSurfaceTriggerRef}
+                        render={
+                          <Button
+                            aria-label={gt`Add panel surface`}
+                            className="shrink-0"
+                            size="icon-xs"
+                            variant="ghost-muted"
+                          />
+                        }
+                      />
+                    }
+                    label={
+                      addSurfaceShortcutLabel
+                        ? gt`Add panel surface (${{ shortcut: addSurfaceShortcutLabel }})`
+                        : gt`Add panel surface`
+                    }
+                    side="bottom"
+                    disabled={addSurfaceMenuOpen}
+                  >
+                    <Plus className="size-3.5" />
+                  </SharedTooltipTrigger>
+                  <MenuPopup
+                    align="start"
+                    side="bottom"
+                    sideOffset={6}
+                    onKeyDownCapture={handleAddSurfaceMenuKeyDown}
+                  >
+                    {addSurfaceActions.map((action) => {
+                      const Icon = action.icon;
+                      if (action.label === "Browser" && action.available) {
+                        return (
+                          <MenuSub key={action.label}>
+                            <MenuSubTrigger
+                              className="[&>svg:last-child]:ms-0"
+                              aria-keyshortcuts={action.shortcut}
+                              onClick={(event) => {
+                                const pointerType =
+                                  "pointerType" in event.nativeEvent &&
+                                  typeof event.nativeEvent.pointerType === "string"
+                                    ? event.nativeEvent.pointerType
+                                    : undefined;
+                                if (!shouldOpenDefaultBrowserProfileFromMenuClick(pointerType))
+                                  return;
+                                setAddSurfaceMenuOpen(false);
+                                action.onClick();
+                              }}
+                            >
+                              <Icon />
+                              {messages(action.label)}
+                              <MenuShortcut>{action.shortcut}</MenuShortcut>
+                            </MenuSubTrigger>
+                            <MenuSubPopup className="max-w-56">
+                              {browserProfiles.map((profile) => (
+                                <MenuItem
+                                  key={profile.id}
+                                  onClick={() => props.onAddBrowserInProfile(profile.id)}
+                                >
+                                  <span
+                                    className="min-w-0 truncate"
+                                    dir={textDirection(profile.name)}
+                                  >
+                                    {profile.name}
+                                  </span>
+                                </MenuItem>
+                              ))}
+                            </MenuSubPopup>
+                          </MenuSub>
+                        );
+                      }
+                      return (
+                        <SurfaceMenuItem
+                          key={action.label}
+                          available={action.available}
+                          disabledReason={action.disabledReason}
+                          shortcut={action.shortcut}
+                          {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
+                          onClick={action.onClick}
+                        >
+                          <Icon />
+                          {messages(action.label)}
+                        </SurfaceMenuItem>
+                      );
+                    })}
+                  </MenuPopup>
+                </Menu>
+              ) : null}
+            </div>
+          </ScrollArea>
+          {tabScrollState.hasOverflow ? (
+            <div
+              className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
+              role="group"
+              aria-label={gt`Scroll panel tabs`}
+            >
+              <SharedTooltipTrigger
+                render={
+                  <span className="inline-flex">
+                    <Button
+                      aria-label={gt`Scroll tabs left`}
+                      disabled={!tabScrollState.canScrollLeft}
+                      onClick={() => scrollTabs(-1)}
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      <ChevronLeft />
+                    </Button>
+                  </span>
+                }
+                label={
+                  <>
+                    <T>Scroll tabs left</T>
+                  </>
+                }
               />
-            ) : (
-              props.children
-            )}
-          </div>
-        </Tabs>
+              <SharedTooltipTrigger
+                render={
+                  <span className="inline-flex">
+                    <Button
+                      aria-label={gt`Scroll tabs right`}
+                      disabled={!tabScrollState.canScrollRight}
+                      onClick={() => scrollTabs(1)}
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      <ChevronRight />
+                    </Button>
+                  </span>
+                }
+                label={
+                  <>
+                    <T>Scroll tabs right</T>
+                  </>
+                }
+              />
+            </div>
+          ) : null}
+        </div>
+        {props.layoutControls}
+        {ownsDesktopTitleBar && !props.layoutControls ? (
+          <span aria-hidden className="hidden w-24 shrink-0 wco:block" />
+        ) : null}
+        {ownsDesktopTitleBar ? (
+          <span
+            aria-hidden
+            className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
+          />
+        ) : null}
+      </div>
+      {/* Positioned for the document panels kept behind the selected tab. */}
+      <div className="relative flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
+        {props.activeSurfaceId === null ? (
+          <RightPanelEmptyState
+            open={props.open ?? true}
+            onAddBrowser={props.onAddBrowser}
+            onAddBrowserInProfile={props.onAddBrowserInProfile}
+            browserProfiles={browserProfiles}
+            onAddTerminal={props.onAddTerminal}
+            onAddDiff={props.onAddDiff}
+            onAddFiles={props.onAddFiles}
+            onAddPullRequest={props.onAddPullRequest}
+            onAddPullRequests={props.onAddPullRequests}
+            onAddDevice={props.onAddDevice}
+            onAddSubagents={props.onAddSubagents}
+            onAddSideChat={props.onAddSideChat}
+            browserAvailable={props.browserAvailable}
+            terminalAvailable={props.terminalAvailable}
+            diffAvailable={props.diffAvailable}
+            filesAvailable={props.filesAvailable}
+            pullRequestAvailable={props.pullRequestAvailable}
+            pullRequestsAvailable={props.pullRequestsAvailable}
+            deviceAvailable={props.deviceAvailable}
+            subagentsAvailable={props.subagentsAvailable === true}
+            sideChatAvailable={props.sideChatAvailable === true}
+            sideChatDisabledReason={props.sideChatDisabledReason ?? null}
+          />
+        ) : (
+          props.children
+        )}
       </div>
     </PreviewPanelShell>
   );
