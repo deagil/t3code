@@ -1,10 +1,17 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   UsageProviderKind,
   type UsageModelFilter,
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts/usage";
+import {
+  collectHttpQuotaSources,
+  displayLimitWindows,
+  remainingPercent,
+  type LimitPool,
+} from "@t3tools/shared/usageLimits";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type * as Atom from "effect/reactivity/Atom";
@@ -178,4 +185,97 @@ export async function refreshUsage({
       });
     }),
   );
+}
+
+export interface UsageLimitRingArc {
+  readonly key: string;
+  readonly driver: ServerProvider["driver"] | null;
+  readonly remainingPercent: number;
+  readonly usedPercent: number;
+  readonly label: string | null;
+  readonly aheadOfPace: boolean;
+}
+
+export interface UsageLimitRingSummary {
+  /** Ordered back-to-front: highest used first, lowest used last (so shorter arcs stay visible on top). */
+  readonly arcs: readonly UsageLimitRingArc[];
+  readonly maxUsedPercent: number | null;
+  readonly lowestRemainingPercent: number | null;
+  readonly tone: "error" | "warning" | null;
+}
+
+/**
+ * Collapses pooled provider limits and HTTP quota sources into stacked utilization ring arcs.
+ * Each provider contributes its tightest (highest-used) window; arcs sort descending by used
+ * percent so the highest utilization defines the outer fill while lower-used providers stay
+ * visible on top.
+ */
+export function summarizeUsageLimitRing(
+  pools: readonly LimitPool[],
+  quotaSources: ReturnType<typeof collectHttpQuotaSources> = [],
+): UsageLimitRingSummary {
+  const arcs: UsageLimitRingArc[] = [];
+
+  for (const pool of pools) {
+    const windows = displayLimitWindows(pool);
+    const tightest = windows.reduce<(typeof windows)[number] | null>((best, candidate) => {
+      if (best === null) return candidate;
+      if (candidate.remainingPercent !== best.remainingPercent) {
+        return candidate.remainingPercent < best.remainingPercent ? candidate : best;
+      }
+      if (candidate.pace === "ahead" && best.pace !== "ahead") return candidate;
+      return best;
+    }, null);
+    if (tightest === null) continue;
+    const remaining = Math.max(0, Math.min(100, tightest.remainingPercent));
+    arcs.push({
+      key: `pool:${pool.driver}`,
+      driver: pool.driver,
+      remainingPercent: remaining,
+      usedPercent: Math.max(0, Math.min(100, 100 - remaining)),
+      label: null,
+      aheadOfPace: tightest.pace === "ahead",
+    });
+  }
+
+  for (const source of quotaSources) {
+    let lowest: number | null = null;
+    for (const account of source.quotaAccounts ?? []) {
+      for (const window of account.windows) {
+        const left = remainingPercent(window);
+        if (lowest === null || left < lowest) lowest = left;
+      }
+    }
+    if (lowest === null) continue;
+    const remaining = Math.max(0, Math.min(100, lowest));
+    arcs.push({
+      key: `quota:${source.key}`,
+      driver: null,
+      remainingPercent: remaining,
+      usedPercent: Math.max(0, Math.min(100, 100 - remaining)),
+      label: source.label,
+      aheadOfPace: false,
+    });
+  }
+
+  arcs.sort((left, right) => right.usedPercent - left.usedPercent);
+
+  const tightestArc = arcs[0] ?? null;
+  const lowestRemainingPercent = tightestArc?.remainingPercent ?? null;
+  const maxUsedPercent = tightestArc?.usedPercent ?? null;
+  const tone =
+    lowestRemainingPercent === null
+      ? null
+      : lowestRemainingPercent <= 10
+        ? "error"
+        : lowestRemainingPercent <= 20
+          ? "warning"
+          : null;
+
+  return {
+    arcs,
+    maxUsedPercent,
+    lowestRemainingPercent,
+    tone,
+  };
 }

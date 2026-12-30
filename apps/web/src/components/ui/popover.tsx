@@ -50,19 +50,21 @@ function PopoverPopup({
   alignOffset = 0,
   collisionAvoidance,
   tooltipStyle = false,
+  arrow = false,
   keepMounted = false,
   anchor,
   touchBackdrop = false,
   ...props
 }: PopoverPrimitive.Popup.Props & {
   padding?: keyof typeof popoverViewportPaddingClassName;
-  variant?: "default" | "panel";
+  variant?: "default" | "panel" | "glass";
   side?: PopoverPrimitive.Positioner.Props["side"];
   align?: PopoverPrimitive.Positioner.Props["align"];
   sideOffset?: PopoverPrimitive.Positioner.Props["sideOffset"];
   alignOffset?: PopoverPrimitive.Positioner.Props["alignOffset"];
   collisionAvoidance?: PopoverPrimitive.Positioner.Props["collisionAvoidance"];
   tooltipStyle?: boolean;
+  arrow?: boolean;
   keepMounted?: PopoverPrimitive.Portal.Props["keepMounted"];
   anchor?: PopoverPrimitive.Positioner.Props["anchor"];
   width?: keyof typeof popoverPopupWidthClassName;
@@ -106,7 +108,8 @@ function PopoverPopup({
         <PopoverPrimitive.Popup
           className={cn(
             "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) rounded-lg text-popover-foreground outline-none transition-[width,height,scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] has-data-[slot=calendar]:rounded-xl has-data-[slot=calendar]:before:rounded-[calc(var(--radius-xl)-1px)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-            variant !== "panel" && "dropdown-glass",
+            variant === "default" && "dropdown-glass",
+            variant === "glass" && "popover-frosted-glass rounded-2xl before:hidden",
             // Without it, Chromium re-snaps text after the scale-in at fractional zoom, so hovered rows jump a pixel.
             "will-change-[scale]",
             // Electron drag hit-testing ignores z-index; popups over a drag region would swallow hover.
@@ -114,7 +117,7 @@ function PopoverPopup({
             tooltipStyle &&
               "w-fit rounded-md text-xs shadow-md/5 before:rounded-[calc(var(--radius-md)-1px)]",
             !tooltipStyle &&
-              variant !== "panel" &&
+              variant === "default" &&
               "shadow-[0_16px_40px_-18px_rgb(0_0_0/55%)] dark:shadow-[0_18px_44px_-18px_rgb(0_0_0/80%)]",
             width !== "auto" && ["max-w-[calc(100vw-2rem)]", popoverPopupWidthClassName[width]],
             variant === "panel" &&
@@ -124,6 +127,27 @@ function PopoverPopup({
           data-slot="popover-popup"
           {...props}
         >
+          {arrow ? (
+            <PopoverPrimitive.Arrow
+              className="flex data-[side=bottom]:-top-2 data-[side=left]:-right-3 data-[side=left]:rotate-90 data-[side=right]:-left-3 data-[side=right]:-rotate-90 data-[side=top]:-bottom-2 data-[side=top]:rotate-180"
+              data-slot="popover-arrow"
+            >
+              <svg aria-hidden="true" width="22" height="9" viewBox="0 0 22 9" fill="none">
+                <path
+                  d="M0 9C4.2 9 7.2 6.8 9.4 2.2C10.1 0.8 11.9 0.8 12.6 2.2C14.8 6.8 17.8 9 22 9Z"
+                  className={
+                    variant === "glass" ? "fill-muted/85 dark:fill-popover/85" : "fill-popover"
+                  }
+                />
+                <path
+                  d="M0.5 8.5C4.5 8.5 7.4 6.4 9.5 2.1C10.2 0.8 11.8 0.8 12.5 2.1C14.6 6.4 17.5 8.5 21.5 8.5"
+                  className="stroke-foreground/12 dark:stroke-foreground/15"
+                  strokeWidth="1"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </PopoverPrimitive.Arrow>
+          ) : null}
           <Viewport
             className={cn(
               "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) has-data-[slot=calendar]:p-2 data-instant:transition-none **:data-current:data-ending-style:opacity-0 **:data-current:data-starting-style:opacity-0 **:data-previous:data-ending-style:opacity-0 **:data-previous:data-starting-style:opacity-0 **:data-current:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-previous:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-current:opacity-100 **:data-previous:opacity-100 **:data-current:transition-opacity **:data-previous:transition-opacity",

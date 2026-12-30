@@ -51,6 +51,7 @@
     "./model-comparison/ratings": "./src/modelComparison/ratings.ts",
     "./model-comparison/recommendations": "./src/modelComparison/recommendations.ts",
     "./model-comparison/scatter": "./src/modelComparison/scatter.ts",
+    "./godu-usage-activity": "./src/goduUsageActivity.ts",
     "./model-option-memory": "./src/modelOptionMemory.ts",
     "./model-ordering": "./src/modelOrdering.ts",
     "./provider-models": "./src/providerModels.ts",

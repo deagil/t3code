@@ -1,11 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { mSource, msg, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
-import {
-  preloadPullRequestDetailPanel,
-  preloadRightPanelSurface,
-  preloadThreadPullRequestsPanel,
-} from "./chat/rightPanelSurfacePreload";
+import { preloadRightPanelSurface } from "./chat/rightPanelSurfacePreload";
 import type { MessageResolver } from "../i18n/messages";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -28,7 +24,6 @@ import {
   Bot,
   CircleDotIcon,
   Smartphone,
-  ChevronDown,
   FileDiff,
   Files,
   Globe2,
@@ -40,9 +35,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import {
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type ReactElement,
   type ReactNode,
   type Ref,
   useEffect,
@@ -68,17 +61,7 @@ import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
 import { AndroidIcon, AppleIcon } from "~/components/Icons";
-import { Kbd } from "~/components/ui/kbd";
-import {
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuShortcut,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "~/components/ui/menu";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { useBrowserDefaults } from "~/browser/browserDefaults";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { useTheme } from "~/hooks/useTheme";
@@ -106,10 +89,14 @@ import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
-import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { textDirection } from "~/textDirection";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import {
+  RightPanelSurfaceLauncher,
+  RightPanelSurfacePopoverContent,
+} from "./RightPanelSurfaceLauncher";
 
 export interface RightPanelTabsHandle {
   closeSelectedTabs: () => boolean;
@@ -191,24 +178,8 @@ export interface PullRequestTabStatus {
 
 export type PullRequestTabStatusSeed = Pick<PullRequestTabStatus, "state" | "isDraft">;
 
-function shouldOpenDefaultBrowserProfileFromMenuClick(pointerType: string | undefined): boolean {
-  return pointerType !== "touch";
-}
-
-const SURFACE_DISABLED_REASONS = {
-  browser: msg("Browser previews are only available in the T3 Code desktop app."),
-  terminal: msg("Terminal surfaces are only available from a project thread."),
-  files: msg("Files are only available when a project is open."),
-  diff: msg("Diff is only available for server threads in Git repositories."),
-  pullRequest: msg("This thread's branch has no pull request yet."),
-  pullRequests: msg("This thread has no linked items."),
-  device: msg("Devices are only available from a thread."),
-  subagents: msg("This thread has no subagents yet."),
-  sideChat: msg("Side chats start after the first message."),
-} as const;
-
 // Closed keepMounted popups must stop blocking shortcuts once their exit transition ends.
-const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
+export const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
   "dialog-popup",
   "media-dialog-popup",
   "alert-dialog-popup",
@@ -222,18 +193,6 @@ const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
   .map((slot) => `[data-slot="${slot}"]:is([data-open],[data-ending-style])`)
   .concat('[data-context-menu="true"]')
   .join(",");
-
-const SURFACE_UNAVAILABLE_HINTS = {
-  browser: msg("Only available in the desktop app."),
-  terminal: msg("Available when a project is open."),
-  files: msg("Available when a project is open."),
-  diff: msg("Available for Git repositories."),
-  pullRequest: msg("No pull request on this branch yet."),
-  pullRequests: msg("No linked items available."),
-  device: msg("Available from a thread."),
-  subagents: msg("No subagents in this thread yet."),
-  sideChat: msg("Available after the first message."),
-} as const;
 
 type TabContextMenuAction =
   | "open-in-main-view"
@@ -307,332 +266,12 @@ export function surfaceShortcutActionForKey<
 }
 
 /** Skip contenteditable=false islands to find their editable host, matching the composer typing guard. */
-function surfaceShortcutTargetsTypingContext(
+export function surfaceShortcutTargetsTypingContext(
   target: { closest(selectors: string): unknown } | null,
 ): boolean {
   return (
     target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !=
     null
-  );
-}
-
-function DisabledReasonTooltip(props: { reason: string; trigger: ReactElement }) {
-  return <SharedTooltipTrigger render={props.trigger} label={props.reason} disabled={false} />;
-}
-
-function SurfaceMenuItem(props: {
-  available: boolean;
-  disabledReason?: string;
-  shortcut: string;
-  onPreload?: () => void;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  const item = (
-    <MenuItem
-      className={!props.available ? "data-disabled:pointer-events-auto" : undefined}
-      onPointerEnter={props.available ? props.onPreload : undefined}
-      onFocus={props.available ? props.onPreload : undefined}
-      onClick={props.onClick}
-      disabled={!props.available}
-      aria-keyshortcuts={props.shortcut}
-    >
-      {props.children}
-      <MenuShortcut>{props.shortcut}</MenuShortcut>
-    </MenuItem>
-  );
-  if (props.available || !props.disabledReason) return item;
-  return <DisabledReasonTooltip reason={props.disabledReason} trigger={item} />;
-}
-
-function RightPanelEmptyState(props: {
-  open: boolean;
-  onAddBrowser: () => void;
-  onAddBrowserInProfile: (profileId: string) => void;
-  browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-  onAddTerminal: () => void;
-  onAddDiff: () => void;
-  onAddFiles: () => void;
-  onAddPullRequest: () => void;
-  onAddPullRequests: () => void;
-  onAddDevice: () => void;
-  /** Absent where subagents are not offered. */
-  onAddSubagents?: (() => void) | undefined;
-  /** Absent where side chats are not offered. */
-  onAddSideChat?: (() => void) | undefined;
-  browserAvailable: boolean;
-  terminalAvailable: boolean;
-  diffAvailable: boolean;
-  filesAvailable: boolean;
-  pullRequestAvailable: boolean;
-  pullRequestsAvailable: boolean;
-  deviceAvailable: boolean;
-  subagentsAvailable: boolean;
-  sideChatAvailable: boolean;
-  sideChatDisabledReason: string | null;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  const [highlight, setHighlight] = useState(-1);
-
-  const actions = [
-    {
-      label: msg("Browser"),
-      icon: Globe2,
-      shortcut: "B",
-      available: props.browserAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
-      onClick: props.onAddBrowser,
-    },
-    {
-      label: msg("Terminal"),
-      icon: TerminalSquare,
-      shortcut: "T",
-      available: props.terminalAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.terminal),
-      onClick: props.onAddTerminal,
-    },
-    {
-      label: msg("Files"),
-      icon: Files,
-      shortcut: "F",
-      available: props.filesAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
-      onClick: props.onAddFiles,
-    },
-    {
-      label: msg("Diff"),
-      icon: FileDiff,
-      shortcut: "D",
-      available: props.diffAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.diff),
-      onClick: props.onAddDiff,
-    },
-    {
-      label: msg("Pull request"),
-      icon: PullRequestGlyph.pullRequest,
-      shortcut: "P",
-      available: props.pullRequestAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequest),
-      onPreload: preloadPullRequestDetailPanel,
-      onClick: props.onAddPullRequest,
-    },
-    {
-      label: msg("Linked items"),
-      icon: PullRequestGlyph.link,
-      shortcut: "L",
-      available: props.pullRequestsAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequests),
-      onPreload: preloadThreadPullRequestsPanel,
-      onClick: props.onAddPullRequests,
-    },
-    {
-      label: msg("Device"),
-      description: msg("Watch an iOS Simulator or Android Emulator."),
-      icon: Smartphone,
-      shortcut: "M",
-      available: props.deviceAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),
-      onClick: props.onAddDevice,
-    },
-    ...(props.onAddSubagents
-      ? [
-          {
-            label: msg("Subagents"),
-            description: msg("Watch and open subagents running for this thread."),
-            icon: Bot,
-            shortcut: "A",
-            available: props.subagentsAvailable,
-            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.subagents),
-            onClick: props.onAddSubagents,
-          },
-        ]
-      : []),
-    ...(props.onAddSideChat
-      ? [
-          {
-            label: msg("Side chat"),
-            description: msg("Ask a side question while this thread keeps working."),
-            icon: MessagesSquare,
-            shortcut: "S",
-            available: props.sideChatAvailable && !props.sideChatDisabledReason,
-            disabledReason:
-              props.sideChatDisabledReason ?? messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
-            onClick: props.onAddSideChat,
-          },
-        ]
-      : []),
-  ] as const;
-
-  type SurfaceAction = (typeof actions)[number];
-
-  const availableActions = actions.filter((action) => action.available);
-  const highlightIndex =
-    availableActions.length === 0 ? -1 : Math.min(highlight, availableActions.length - 1);
-
-  // The panel's own window: a thread pop-out's panel must not take the main window's keys.
-  const view = useOwnerWindow();
-  const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (!props.open) return;
-    const action = surfaceShortcutActionForKey(availableActions, event);
-    if (!action) return;
-    if (view.document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
-    const target = event.composedPath()[0] ?? event.target;
-    if (isElementOfAnyWindow(target) && surfaceShortcutTargetsTypingContext(target)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    action.onClick();
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes a capture-phase window keydown listener for surface shortcuts while the menu is mounted
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => handleShortcut(event);
-    view.addEventListener("keydown", handler, true);
-    return () => view.removeEventListener("keydown", handler, true);
-  }, [view]);
-
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (availableActions.length === 0) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-      event.preventDefault();
-      setHighlight((highlightIndex + 1) % availableActions.length);
-      return;
-    }
-    if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      setHighlight(
-        highlightIndex === -1
-          ? availableActions.length - 1
-          : (highlightIndex - 1 + availableActions.length) % availableActions.length,
-      );
-      return;
-    }
-    if (event.key === "Enter") {
-      if (event.target !== event.currentTarget) return;
-      const action = availableActions[highlightIndex];
-      if (!action) return;
-      event.preventDefault();
-      action.onClick();
-    }
-  };
-
-  const isHighlighted = (action: SurfaceAction) =>
-    highlightIndex !== -1 && availableActions[highlightIndex] === action;
-
-  const actionIcon = (action: SurfaceAction, iconClassName = "size-4") => {
-    const Icon = action.icon;
-    return (
-      <span className="relative inline-flex shrink-0">
-        <Icon className={iconClassName} />
-      </span>
-    );
-  };
-
-  return (
-    <div
-      data-workspace-focus-default
-      tabIndex={0}
-      onKeyDown={handleKeyDown}
-      role="group"
-      aria-label={gt`Open a surface`}
-      data-surface-launcher-keys={
-        props.open ? availableActions.map((action) => action.shortcut).join("") : undefined
-      }
-      className={cn(
-        "scrollbar-gutter-both flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 outline-none",
-        "pb-(--workspace-topbar-height)",
-      )}
-    >
-      <div className="w-full max-w-xs py-6">
-        <h3 className="mb-3 text-center font-medium text-foreground text-sm">
-          <T>Open a surface</T>
-        </h3>
-        <div className="flex flex-col gap-0.5">
-          {actions.map((action) =>
-            action.available ? (
-              <div
-                key={action.label}
-                className="group relative"
-                onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
-                onMouseLeave={() =>
-                  setHighlight((current) =>
-                    current === availableActions.indexOf(action) ? -1 : current,
-                  )
-                }
-              >
-                <button
-                  type="button"
-                  onPointerEnter={"onPreload" in action ? action.onPreload : undefined}
-                  onFocus={"onPreload" in action ? action.onPreload : undefined}
-                  onClick={action.onClick}
-                  className={cn(
-                    "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
-                    isHighlighted(action) &&
-                      "bg-accent/60 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
-                  )}
-                >
-                  {actionIcon(action, "size-4")}
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate",
-                      action.label === "Browser" && props.browserProfiles.length > 1 && "pr-7",
-                    )}
-                  >
-                    {messages(action.label)}
-                  </span>
-                  <Kbd>{action.shortcut}</Kbd>
-                </button>
-                {action.label === "Browser" && props.browserProfiles.length > 1 ? (
-                  <Menu>
-                    <MenuTrigger
-                      render={
-                        <Button
-                          aria-label={gt`Open browser in a profile`}
-                          className="absolute top-1/2 right-8 -translate-y-1/2"
-                          size="icon-xs"
-                          variant="ghost-muted"
-                        />
-                      }
-                    >
-                      <ChevronDown className="size-3.5" />
-                    </MenuTrigger>
-                    <MenuPopup align="end" side="bottom" sideOffset={6} className="max-w-56">
-                      {props.browserProfiles.map((profile) => (
-                        <MenuItem
-                          key={profile.id}
-                          onClick={() => props.onAddBrowserInProfile(profile.id)}
-                        >
-                          <span className="min-w-0 truncate" dir={textDirection(profile.name)}>
-                            {profile.name}
-                          </span>
-                        </MenuItem>
-                      ))}
-                    </MenuPopup>
-                  </Menu>
-                ) : null}
-              </div>
-            ) : (
-              <DisabledReasonTooltip
-                key={action.label}
-                reason={action.disabledReason}
-                trigger={
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    aria-disabled="true"
-                    className="flex h-8 w-full cursor-default items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm opacity-50"
-                  >
-                    {actionIcon(action, "size-4")}
-                    <span className="min-w-0 flex-1 truncate">{messages(action.label)}</span>
-                    <Kbd>{action.shortcut}</Kbd>
-                  </div>
-                }
-              />
-            ),
-          )}
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -1204,92 +843,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     },
   }));
 
-  const addSurfaceActions = [
-    {
-      label: msg("Browser"),
-      icon: Globe2,
-      shortcut: "B",
-      available: props.browserAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.browser),
-      onClick: props.onAddBrowser,
-    },
-    {
-      label: msg("Terminal"),
-      icon: TerminalSquare,
-      shortcut: "T",
-      available: props.terminalAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.terminal),
-      onClick: props.onAddTerminal,
-    },
-    {
-      label: msg("Files"),
-      icon: Files,
-      shortcut: "F",
-      available: props.filesAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.files),
-      onClick: props.onAddFiles,
-    },
-    {
-      label: msg("Diff"),
-      icon: FileDiff,
-      shortcut: "D",
-      available: props.diffAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.diff),
-      onClick: props.onAddDiff,
-    },
-    {
-      label: msg("Pull request"),
-      icon: PullRequestGlyph.pullRequest,
-      shortcut: "P",
-      available: props.pullRequestAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequest),
-      onPreload: preloadPullRequestDetailPanel,
-      onClick: props.onAddPullRequest,
-    },
-    {
-      label: msg("Linked items"),
-      icon: PullRequestGlyph.link,
-      shortcut: "L",
-      available: props.pullRequestsAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequests),
-      onPreload: preloadThreadPullRequestsPanel,
-      onClick: props.onAddPullRequests,
-    },
-    {
-      label: msg("Device"),
-      icon: Smartphone,
-      shortcut: "M",
-      available: props.deviceAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.device),
-      onClick: props.onAddDevice,
-    },
-    ...(props.onAddSubagents
-      ? [
-          {
-            label: msg("Subagents"),
-            icon: Bot,
-            shortcut: "A",
-            available: props.subagentsAvailable === true,
-            disabledReason: messages(SURFACE_DISABLED_REASONS.subagents),
-            onClick: props.onAddSubagents,
-          },
-        ]
-      : []),
-    ...(props.onAddSideChat
-      ? [
-          {
-            label: msg("Side chat"),
-            icon: MessagesSquare,
-            shortcut: "S",
-            available: props.sideChatAvailable === true && !props.sideChatDisabledReason,
-            disabledReason:
-              props.sideChatDisabledReason ?? messages(SURFACE_DISABLED_REASONS.sideChat),
-            onClick: props.onAddSideChat,
-          },
-        ]
-      : []),
-  ] as const;
-  const canAddSurface = addSurfaceActions.some((action) => action.available);
+  const canAddSurface =
+    props.browserAvailable ||
+    props.terminalAvailable ||
+    props.filesAvailable ||
+    props.diffAvailable ||
+    props.pullRequestAvailable ||
+    props.pullRequestsAvailable ||
+    props.deviceAvailable ||
+    (props.onAddSubagents !== undefined && props.subagentsAvailable === true) ||
+    (props.onAddSideChat !== undefined &&
+      props.sideChatAvailable === true &&
+      !props.sideChatDisabledReason);
 
   if ((props.open === false || !canAddSurface || props.surfaces.length === 0) && addSurfaceMenuOpen)
     setAddSurfaceMenuOpen(false);
@@ -1337,15 +902,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       unsubscribe?.();
     };
   }, [props.open, canAddSurface, view]);
-
-  const handleAddSurfaceMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const action = surfaceShortcutActionForKey(addSurfaceActions, event.nativeEvent);
-    if (!action) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setAddSurfaceMenuOpen(false);
-    action.onClick();
-  };
 
   const handleTabContextMenu = async (event: ReactMouseEvent, surface: RightPanelSurface) => {
     event.preventDefault();
@@ -1518,20 +1074,45 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     }
   });
 
+  const launcherProps = {
+    open: props.open ?? true,
+    onAddBrowser: props.onAddBrowser,
+    onAddBrowserInProfile: props.onAddBrowserInProfile,
+    browserProfiles,
+    onAddTerminal: props.onAddTerminal,
+    onAddDiff: props.onAddDiff,
+    onAddFiles: props.onAddFiles,
+    onAddPullRequest: props.onAddPullRequest,
+    onAddPullRequests: props.onAddPullRequests,
+    onAddDevice: props.onAddDevice,
+    onAddSubagents: props.onAddSubagents,
+    onAddSideChat: props.onAddSideChat,
+    browserAvailable: props.browserAvailable,
+    terminalAvailable: props.terminalAvailable,
+    diffAvailable: props.diffAvailable,
+    filesAvailable: props.filesAvailable,
+    pullRequestAvailable: props.pullRequestAvailable,
+    pullRequestsAvailable: props.pullRequestsAvailable,
+    deviceAvailable: props.deviceAvailable,
+    subagentsAvailable: props.subagentsAvailable === true,
+    sideChatAvailable: props.sideChatAvailable === true,
+    sideChatDisabledReason: props.sideChatDisabledReason ?? null,
+  };
+
   const isInline = props.mode === "inline";
   const addSurfaceControl =
     props.open !== false && canAddSurface && props.surfaces.length > 0 ? (
-      <Menu open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
+      <Popover open={addSurfaceMenuOpen} onOpenChange={setAddSurfaceMenuOpen}>
         <SharedTooltipTrigger
           render={
-            <MenuTrigger
+            <PopoverTrigger
               ref={addSurfaceTriggerRef}
               render={
                 <Button
                   aria-label={gt`Add panel surface`}
                   className={cn("shrink-0", ownsDesktopTitleBar && "[-webkit-app-region:no-drag]")}
                   size="icon-xs"
-                  variant="ghost-muted"
+                  variant={addSurfaceMenuOpen ? "secondary" : "ghost-muted"}
                 />
               }
             />
@@ -1546,66 +1127,22 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         >
           <Plus className="size-3.5" />
         </SharedTooltipTrigger>
-        <MenuPopup
+        <PopoverPopup
           align="start"
+          alignOffset={-14}
           side="bottom"
-          sideOffset={6}
-          onKeyDownCapture={handleAddSurfaceMenuKeyDown}
+          sideOffset={10}
+          width="lg"
+          padding="compact"
+          variant="glass"
+          arrow
         >
-          {addSurfaceActions.map((action) => {
-            const Icon = action.icon;
-            if (action.label === "Browser" && action.available) {
-              return (
-                <MenuSub key={action.label}>
-                  <MenuSubTrigger
-                    className="[&>svg:last-child]:ms-0"
-                    aria-keyshortcuts={action.shortcut}
-                    onClick={(event) => {
-                      const pointerType =
-                        "pointerType" in event.nativeEvent &&
-                        typeof event.nativeEvent.pointerType === "string"
-                          ? event.nativeEvent.pointerType
-                          : undefined;
-                      if (!shouldOpenDefaultBrowserProfileFromMenuClick(pointerType)) return;
-                      setAddSurfaceMenuOpen(false);
-                      action.onClick();
-                    }}
-                  >
-                    <Icon />
-                    {messages(action.label)}
-                    <MenuShortcut>{action.shortcut}</MenuShortcut>
-                  </MenuSubTrigger>
-                  <MenuSubPopup className="max-w-56">
-                    {browserProfiles.map((profile) => (
-                      <MenuItem
-                        key={profile.id}
-                        onClick={() => props.onAddBrowserInProfile(profile.id)}
-                      >
-                        <span className="min-w-0 truncate" dir={textDirection(profile.name)}>
-                          {profile.name}
-                        </span>
-                      </MenuItem>
-                    ))}
-                  </MenuSubPopup>
-                </MenuSub>
-              );
-            }
-            return (
-              <SurfaceMenuItem
-                key={action.label}
-                available={action.available}
-                disabledReason={action.disabledReason}
-                shortcut={action.shortcut}
-                {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
-                onClick={action.onClick}
-              >
-                <Icon />
-                {messages(action.label)}
-              </SurfaceMenuItem>
-            );
-          })}
-        </MenuPopup>
-      </Menu>
+          <RightPanelSurfacePopoverContent
+            {...launcherProps}
+            onClose={() => setAddSurfaceMenuOpen(false)}
+          />
+        </PopoverPopup>
+      </Popover>
     ) : null;
 
   return (
@@ -1761,30 +1298,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
               : {})}
           >
             {props.activeSurfaceId === null ? (
-              <RightPanelEmptyState
-                open={props.open ?? true}
-                onAddBrowser={props.onAddBrowser}
-                onAddBrowserInProfile={props.onAddBrowserInProfile}
-                browserProfiles={browserProfiles}
-                onAddTerminal={props.onAddTerminal}
-                onAddDiff={props.onAddDiff}
-                onAddFiles={props.onAddFiles}
-                onAddPullRequest={props.onAddPullRequest}
-                onAddPullRequests={props.onAddPullRequests}
-                onAddDevice={props.onAddDevice}
-                onAddSubagents={props.onAddSubagents}
-                onAddSideChat={props.onAddSideChat}
-                browserAvailable={props.browserAvailable}
-                terminalAvailable={props.terminalAvailable}
-                diffAvailable={props.diffAvailable}
-                filesAvailable={props.filesAvailable}
-                pullRequestAvailable={props.pullRequestAvailable}
-                pullRequestsAvailable={props.pullRequestsAvailable}
-                deviceAvailable={props.deviceAvailable}
-                subagentsAvailable={props.subagentsAvailable === true}
-                sideChatAvailable={props.sideChatAvailable === true}
-                sideChatDisabledReason={props.sideChatDisabledReason ?? null}
-              />
+              <RightPanelSurfaceLauncher {...launcherProps} />
             ) : (
               props.children
             )}

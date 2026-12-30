@@ -67,47 +67,79 @@ const TYPE_COLORS = {
   other: ink(44),
 };
 
-export function costTypeSegments(cost: CategoryCost): readonly ShareSegment[] {
+const COLORFUL_TYPE_COLORS = {
+  input: "#0ea5e9",
+  cacheRead: "#8b5cf6",
+  cacheWrite: "#14b8a6",
+  output: "#f59e0b",
+  other: "#f43f5e",
+};
+
+const SPEED_COLORS = {
+  standard: ink(34),
+  fast: ink(66),
+  ultrafast: ink(100),
+};
+
+const COLORFUL_SPEED_COLORS = {
+  standard: "#0ea5e9",
+  fast: "#8b5cf6",
+  ultrafast: "#f59e0b",
+};
+
+export function costTypeSegments(
+  cost: CategoryCost,
+  palette: "default" | "colorful" = "default",
+): readonly ShareSegment[] {
+  const colors = palette === "colorful" ? COLORFUL_TYPE_COLORS : TYPE_COLORS;
   return [
     {
       label: msg({ context: "input tokens" })`Input`,
       value: cost.input,
-      color: TYPE_COLORS.input,
+      color: colors.input,
     },
-    { label: msg("Cache read"), value: cost.cacheRead, color: TYPE_COLORS.cacheRead },
-    { label: msg("Cache write"), value: cost.cacheWrite, color: TYPE_COLORS.cacheWrite },
-    { label: msg("Output"), value: cost.output, color: TYPE_COLORS.output },
+    { label: msg("Cache read"), value: cost.cacheRead, color: colors.cacheRead },
+    { label: msg("Cache write"), value: cost.cacheWrite, color: colors.cacheWrite },
+    { label: msg("Output"), value: cost.output, color: colors.output },
     {
       label: msg("Other"),
       value: cost.unsplit >= 0.005 ? cost.unsplit : 0,
-      color: TYPE_COLORS.other,
+      color: colors.other,
     },
   ];
 }
 
-export function tokenTypeSegments(tokens: UsageTokenTotals): readonly ShareSegment[] {
+export function tokenTypeSegments(
+  tokens: UsageTokenTotals,
+  palette: "default" | "colorful" = "default",
+): readonly ShareSegment[] {
+  const colors = palette === "colorful" ? COLORFUL_TYPE_COLORS : TYPE_COLORS;
   const { thinking, otherOutput } = splitOutputTokens(tokens);
   return [
     {
       label: msg({ context: "input tokens" })`Input`,
       value: tokens.uncachedInputTokens,
-      color: TYPE_COLORS.input,
+      color: colors.input,
     },
-    { label: msg("Cache read"), value: tokens.cachedInputTokens, color: TYPE_COLORS.cacheRead },
-    { label: msg("Cache write"), value: tokens.cacheCreationTokens, color: TYPE_COLORS.cacheWrite },
-    { label: msg("Thinking"), value: thinking, color: TYPE_COLORS.other },
+    { label: msg("Cache read"), value: tokens.cachedInputTokens, color: colors.cacheRead },
+    { label: msg("Cache write"), value: tokens.cacheCreationTokens, color: colors.cacheWrite },
+    { label: msg("Thinking"), value: thinking, color: colors.other },
     {
       label: thinking > 0 ? msg("Other output") : msg("Output"),
       value: otherOutput,
-      color: TYPE_COLORS.output,
+      color: colors.output,
     },
   ];
 }
 
-export function speedCostSegments(cost: SpeedCost): readonly ShareSegment[] {
+export function speedCostSegments(
+  cost: SpeedCost,
+  palette: "default" | "colorful" = "default",
+): readonly ShareSegment[] {
+  const colors = palette === "colorful" ? COLORFUL_SPEED_COLORS : SPEED_COLORS;
   return [
-    { label: msg("Standard"), value: cost.standard, color: ink(34) },
-    { label: msg("Fast"), value: cost.fast, color: ink(66) },
-    { label: msg("Ultrafast"), value: cost.ultrafast, color: ink(100) },
+    { label: msg("Standard"), value: cost.standard, color: colors.standard },
+    { label: msg("Fast"), value: cost.fast, color: colors.fast },
+    { label: msg("Ultrafast"), value: cost.ultrafast, color: colors.ultrafast },
   ];
 }
