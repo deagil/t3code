@@ -21,7 +21,7 @@ export const DETAILS_CARD_CLEARANCE = 32;
 export function resolveChatCanvasLayout({
   container,
   preview,
-  padding = 48,
+  padding = 40,
   maxChatWidth = 768,
   maxHtmlPreviewWidth = maxChatWidth,
   minChatWidth = 640,

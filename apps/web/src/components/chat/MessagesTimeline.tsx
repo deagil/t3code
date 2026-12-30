@@ -116,6 +116,8 @@ import {
   isTimelineMinimapTurnVisible,
   resolveTimelineMinimapVisibleRange,
   resolveTimelineMinimapHitStrip,
+  TIMELINE_MINIMAP_HIT_STRIP_LEFT,
+  TIMELINE_MINIMAP_HIT_STRIP_LEFT_COLLAPSED_SIDEBAR,
   TIMELINE_MINIMAP_TARGET_OFFSET,
   timelineTurnFoldRunIdsByEntryId,
   timelineRowHistoryEndOrdinal,
@@ -1353,7 +1355,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setMinimapHasPersistentGutter((current) =>
       current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
     );
-    const nextHitStrip = resolveTimelineMinimapHitStrip(sideGutter);
+    const sidebarShell = viewportElement.ownerDocument.querySelector("[data-sidebar-state]");
+    const sidebarCollapsed =
+      sidebarShell?.getAttribute("data-sidebar-state") === "collapsed" ||
+      sidebarShell?.getAttribute("data-sidebar-drag-state") === "collapsed";
+    const nextHitStrip = resolveTimelineMinimapHitStrip(
+      sideGutter,
+      sidebarCollapsed
+        ? TIMELINE_MINIMAP_HIT_STRIP_LEFT_COLLAPSED_SIDEBAR
+        : TIMELINE_MINIMAP_HIT_STRIP_LEFT,
+    );
     setMinimapHitStrip((current) =>
       current.left === nextHitStrip.left && current.width === nextHitStrip.width
         ? current
@@ -1473,8 +1484,23 @@ const ConversationTimeline = memo(function ConversationTimeline({
       measureTimelineGutter(viewportElement);
       scheduleMinimapRefresh();
     });
+    const sidebarShell = viewportElement.ownerDocument.querySelector(
+      "[data-slot='sidebar-wrapper']",
+    );
+    const sidebarObserver = sidebarShell
+      ? new MutationObserver(() => {
+          measureTimelineGutter(viewportElement);
+        })
+      : null;
+    if (sidebarShell) {
+      sidebarObserver?.observe(sidebarShell, {
+        attributes: true,
+        attributeFilter: ["data-sidebar-state", "data-sidebar-drag-state"],
+      });
+    }
     return () => {
       stopObserving();
+      sidebarObserver?.disconnect();
       setTimelineViewportElement(null);
     };
   };

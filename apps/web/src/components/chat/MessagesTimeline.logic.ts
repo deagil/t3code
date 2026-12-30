@@ -339,7 +339,7 @@ export const TIMELINE_MINIMAP_TARGET_OFFSET = 24;
 // Relative to the timeline, not the viewport, so an open terminal shrinks the rail and
 // endpoint previews (centered on their strip) still fit above and below it.
 const TIMELINE_MINIMAP_MAX_HEIGHT_CSS = "max(4rem, calc(100% - 14.75rem))";
-const TIMELINE_MINIMAP_PERSISTENT_GUTTER = 48;
+const TIMELINE_MINIMAP_PERSISTENT_GUTTER = 40;
 
 export interface WorkGroupScrollAnchor {
   readonly entryId: string;
@@ -510,24 +510,25 @@ export function resolveTimelineMinimapHasPersistentGutter(sideGutter: number): b
   return sideGutter >= TIMELINE_MINIMAP_PERSISTENT_GUTTER;
 }
 
-const TIMELINE_MINIMAP_HIT_STRIP_LEFT = 32;
+export const TIMELINE_MINIMAP_HIT_STRIP_LEFT = 8;
+export const TIMELINE_MINIMAP_HIT_STRIP_LEFT_COLLAPSED_SIDEBAR = 24;
 const TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH = 40;
 const TIMELINE_MINIMAP_NAVIGATION_REACH = 14;
 
-export function resolveTimelineMinimapHitStrip(measuredSideGutter: number) {
+export function resolveTimelineMinimapHitStrip(
+  measuredSideGutter: number,
+  hitStripLeft = TIMELINE_MINIMAP_HIT_STRIP_LEFT,
+) {
   const sideGutter = Number.isFinite(measuredSideGutter)
     ? Math.max(0, Math.floor(measuredSideGutter))
     : 0;
-  if (sideGutter < TIMELINE_MINIMAP_HIT_STRIP_LEFT + TIMELINE_MINIMAP_NAVIGATION_REACH) {
+  if (sideGutter < hitStripLeft + TIMELINE_MINIMAP_NAVIGATION_REACH) {
     // Keep a hover target in the gutter, to the left of the sidebar restore handle.
     return { left: 0, width: Math.min(8, sideGutter) };
   }
   return {
-    left: TIMELINE_MINIMAP_HIT_STRIP_LEFT,
-    width: Math.min(
-      TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH,
-      sideGutter - TIMELINE_MINIMAP_HIT_STRIP_LEFT,
-    ),
+    left: hitStripLeft,
+    width: Math.min(TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH, sideGutter - hitStripLeft),
   };
 }
 

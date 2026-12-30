@@ -41,13 +41,13 @@ describe("chat canvas layout", () => {
       width: 240,
       position: { x: 701, y: 200 },
     });
-    expect(result.chat).toMatchObject({ left: 48, width: 641 });
+    expect(result.chat).toMatchObject({ left: 40, width: 649 });
     expectClear(result);
     const at = (width: number, x: number) =>
       resolve(width, { ...preview, width: 240, position: { x, y: 200 } });
-    expect(at(953, 12).chat).toEqual({ left: 264, width: 641, insetStart: 216, insetEnd: 0 });
+    expect(at(953, 12).chat).toEqual({ left: 264, width: 649, insetStart: 224, insetEnd: 0 });
     expectClear(at(953, 12));
-    expect(at(953, 300).chat).toEqual({ left: 265, width: 640, insetStart: 217, insetEnd: 0 });
+    expect(at(953, 300).chat).toEqual({ left: 273, width: 640, insetStart: 233, insetEnd: 0 });
     expect(at(1600, 12).chat).toEqual(resolve(1600, null).chat);
   });
   it.each([900])("allows dragging across a %spx chat canvas", (width) => {
@@ -65,15 +65,15 @@ describe("chat canvas layout", () => {
   });
   it("stops leftward dragging before the player can push chat to the right", () => {
     const centered = resolve(1344, null).chat;
-    for (const x of [1100, 800, 700, 600, 400, 12, -100]) {
+    for (const x of [1100, 800, 692, 600, 400, 12, -100]) {
       const result = resolve(1344, { ...preview, position: { x, y: 500 } });
-      expect(result.frame!.x).toBeGreaterThanOrEqual(700);
+      expect(result.frame!.x).toBeGreaterThanOrEqual(692);
       expect(result.chat.left).toBeLessThanOrEqual(centered.left);
       expect(result.chat.insetStart).toBe(0);
       expect(result.chat.width).toBeGreaterThanOrEqual(640);
       expectClear(result);
     }
-    expect(resolve(1344, { ...preview, position: { x: 12, y: 500 } }).frame!.x).toBe(700);
+    expect(resolve(1344, { ...preview, position: { x: 12, y: 500 } }).frame!.x).toBe(692);
   });
   it("keeps a dragged player above the composer when no readable lane fits beside it", () => {
     const result = resolve(1000, { ...preview, position: { x: 12, y: 700 } });
@@ -101,8 +101,8 @@ describe("html preview lane", () => {
     const result = wide(1600);
     expect(result.chat).toEqual(wide(1600, {}, 736).chat);
     expect(result.htmlPreview).toEqual({ left: 224, width: 1152 });
-    expect(wide(1200).htmlPreview).toEqual({ left: 48, width: 1104 });
-    expect(wide(1600, {}, 1600).htmlPreview).toEqual({ left: 48, width: 1504 });
+    expect(wide(1200).htmlPreview).toEqual({ left: 40, width: 1120 });
+    expect(wide(1600, {}, 1600).htmlPreview).toEqual({ left: 40, width: 1520 });
   });
   it("widens after a player on the left of chat", () => {
     const result = wide(1600, { preview: { ...preview, width: 240, position: { x: 12, y: 200 } } });
@@ -127,16 +127,16 @@ describe("workspace card beside chat", () => {
   });
   it("narrows chat only after it reaches the left padding", () => {
     expect(withCard(1108).chat).toMatchObject({ left: 48, width: 736 });
-    expect(withCard(1028).chat).toEqual({ left: 48, width: 656, insetStart: 0, insetEnd: 276 });
-    expect(withCard(1012).chat).toMatchObject({ left: 48, width: 640 });
+    expect(withCard(1028).chat).toEqual({ left: 40, width: 664, insetStart: 0, insetEnd: 284 });
+    expect(withCard(1012).chat).toMatchObject({ left: 40, width: 648 });
   });
   it("keeps chat inside its lane beside a resized preview on the left", () => {
     const player = { ...preview, width: 240, position: { x: 12, y: 200 } };
     expect(withCard(1228, player).chat).toEqual({
       left: 264,
       width: 640,
-      insetStart: 216,
-      insetEnd: 276,
+      insetStart: 224,
+      insetEnd: 284,
     });
   });
 });

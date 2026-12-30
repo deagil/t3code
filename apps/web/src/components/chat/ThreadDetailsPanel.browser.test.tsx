@@ -352,7 +352,7 @@ function Panel({
       <ChatCanvasContext
         value={{
           container,
-          lane: { padding: 48, minChatWidth: 640 },
+          lane: { padding: 40, minChatWidth: 640 },
           layout: resolveChatCanvasLayout({ container, preview: null }),
           previewKey: null,
           measureDetailsCard: noop,

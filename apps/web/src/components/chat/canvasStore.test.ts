@@ -14,7 +14,7 @@ const threadRef = {
 const measurements = (width: number, height = 900): ChatCanvasMeasurements => ({
   width,
   height,
-  padding: 48,
+  padding: 40,
   maxChatWidth: 768,
   maxHtmlPreviewWidth: 768,
   minChatWidth: 640,
