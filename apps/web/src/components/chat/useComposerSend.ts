@@ -1349,9 +1349,11 @@ export function useComposerSend(input: ComposerSendInput) {
             navigateToComposerThread(navigate, environmentId, threadId),
           setThreadError: (message) => setThreadError(activeThread.id, message),
         });
-      } finally {
+      } catch (error) {
         sendInFlightRef.current = false;
+        throw error;
       }
+      sendInFlightRef.current = false;
       return;
     }
 

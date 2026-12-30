@@ -540,6 +540,12 @@ it.each(["new", "existing"] as const)(
     compression.gate = compressed.promise;
     using _compression = { [Symbol.dispose]: () => (compression.gate = null) };
     using _uploads = acceptAttachmentUploads();
+    // The project name lives in the sidebar, which is a closed sheet below 768px.
+    const previousViewport = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(1400, 900);
+    await using _viewport = {
+      [Symbol.asyncDispose]: () => page.viewport(previousViewport.width, previousViewport.height),
+    };
     const editor = page.getByTestId("composer-editor");
     await expect.element(editor).toBeVisible();
     await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
@@ -864,7 +870,7 @@ it("/side sends the draft's attachments and context, and keeps them when it does
     await expect.element(image).not.toBeInTheDocument();
   };
   // The tab opens once the start finished; until then `/side` refuses another side chat.
-  const sideChatTabs = page.getByRole("button", { name: "Side chat", exact: true });
+  const sideChatTabs = page.getByRole("tab", { name: /^Side chat/ });
   const sentMessage = async (fields: Record<string, unknown>, openTabs: number) => {
     await vi.waitFor(() =>
       expect(dispatchedCommands()).toContainEqual(

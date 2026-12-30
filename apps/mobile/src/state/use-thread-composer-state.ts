@@ -729,46 +729,27 @@ export function useThreadComposerState(input: {
       .filter(isFileBackedComposerAttachment)
       .map(retainComposerAttachmentFileForPreview);
     clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
-    try {
-      const prepared = await Effect.runPromise(
-        prepareTurnAttachments({
-          environmentId: thread.environmentId,
-          attachments,
-          supportsImageUploads: true,
-          uploadAttachment: (attachment) =>
-            uploadComposerAttachmentShared(thread.environmentId, attachment),
-        }),
-      );
-      if (prepared.status !== "ready") {
-        await mergeComposerDraftContent(threadKey, {
-          text: draft.text,
-          context: draft.context,
-          attachments: [],
-        }).catch(() => undefined);
-        appendComposerDraftAttachments(threadKey, attachments, { restore: true });
-        return false;
-      }
-      const started = await sendMobileComposerAsNewThread({
-        m: resolve,
-        source: scopeThreadRef(thread.environmentId, thread.id),
-        projectId: thread.projectId,
-        branch: thread.branch,
-        worktreePath: thread.worktreePath,
-        ...serializeComposerMessageForServer(
-          restoreAttachmentOnlyBootstrapPrompt(text, prepared.attachments.length > 0),
-          uploadedComposerContext(draft.context, attachments, prepared.attachments),
-        ),
-        attachments: prepared.attachments,
-        modelSelection,
-        runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
-        interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-        openThread: (threadId) =>
-          openLinkedThread({ environmentId: thread.environmentId, threadId }),
-      });
-      if (started) {
-        scheduleUnusedComposerAttachmentCleanup(attachments);
-        return true;
-      }
+    const releaseFileHolds = () => {
+      for (const release of fileHolds) release();
+    };
+    const prepared = await Effect.runPromise(
+      prepareTurnAttachments({
+        environmentId: thread.environmentId,
+        attachments,
+        supportsImageUploads: true,
+        uploadAttachment: (attachment) =>
+          uploadComposerAttachmentShared(thread.environmentId, attachment),
+      }),
+    ).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    if (!prepared.ok) {
+      releaseFileHolds();
+      throw prepared.error;
+    }
+    if (prepared.value.status !== "ready") {
+      releaseFileHolds();
       await mergeComposerDraftContent(threadKey, {
         text: draft.text,
         context: draft.context,
@@ -776,9 +757,39 @@ export function useThreadComposerState(input: {
       }).catch(() => undefined);
       appendComposerDraftAttachments(threadKey, attachments, { restore: true });
       return false;
-    } finally {
-      for (const release of fileHolds) release();
     }
+    const started = await sendMobileComposerAsNewThread({
+      m: resolve,
+      source: scopeThreadRef(thread.environmentId, thread.id),
+      projectId: thread.projectId,
+      branch: thread.branch,
+      worktreePath: thread.worktreePath,
+      ...serializeComposerMessageForServer(
+        restoreAttachmentOnlyBootstrapPrompt(text, prepared.value.attachments.length > 0),
+        uploadedComposerContext(draft.context, attachments, prepared.value.attachments),
+      ),
+      attachments: prepared.value.attachments,
+      modelSelection,
+      runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
+      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      openThread: (threadId) => openLinkedThread({ environmentId: thread.environmentId, threadId }),
+    }).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, error }),
+    );
+    releaseFileHolds();
+    if (!started.ok) throw started.error;
+    if (started.value) {
+      scheduleUnusedComposerAttachmentCleanup(attachments);
+      return true;
+    }
+    await mergeComposerDraftContent(threadKey, {
+      text: draft.text,
+      context: draft.context,
+      attachments: [],
+    }).catch(() => undefined);
+    appendComposerDraftAttachments(threadKey, attachments, { restore: true });
+    return false;
   };
 
   const onSendMessage = async (

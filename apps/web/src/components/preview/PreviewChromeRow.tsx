@@ -301,7 +301,9 @@ export function PreviewChromeRow({
           className={cn(
             "group/address relative min-w-0 flex-1 rounded-(--control-radius) pe-0 transition-colors hover:bg-accent focus-within:bg-accent has-[[data-slot=menu-trigger][aria-expanded=true]]:bg-accent",
             url.length > 0
-              ? "hover:pe-14 focus-within:pe-14 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-14 any-pointer-coarse:pe-14"
+              ? onOpenInBrowser
+                ? "hover:pe-20 focus-within:pe-20 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-20 any-pointer-coarse:pe-20"
+                : "hover:pe-14 focus-within:pe-14 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-14 any-pointer-coarse:pe-14"
               : "hover:pe-8 focus-within:pe-8 has-[[data-slot=menu-trigger][aria-expanded=true]]:pe-8 any-pointer-coarse:pe-8",
           )}
         >
