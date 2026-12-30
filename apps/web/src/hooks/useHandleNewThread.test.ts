@@ -270,6 +270,9 @@ vi.mock("../state/server", () => ({
   environmentServerConfigsAtom: {},
   primaryServerSettingsAtom: "primary-settings",
 }));
+vi.mock("../rightPanelStore", () => ({
+  carryRightPanelLayoutFrom: vi.fn(),
+}));
 vi.mock("../threadRoutes", () => ({
   resolveThreadRouteTarget: () => testState.openDraftRoute,
 }));

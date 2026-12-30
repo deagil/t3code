@@ -1929,6 +1929,25 @@ export function isRightPanelOpen(ref: ScopedThreadRef | null): boolean {
   return selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).isOpen;
 }
 
+/** Copies open and maximized layout from `from` onto `to`, so a new thread keeps the workspace chrome. */
+export function carryRightPanelLayoutFrom(
+  from: ScopedThreadRef | null | undefined,
+  to: ScopedThreadRef,
+): void {
+  if (!from) return;
+  const fromKey = scopedThreadKey(rightPanelHostRef(from));
+  const toKey = scopedThreadKey(rightPanelHostRef(to));
+  if (fromKey === toKey) return;
+  const store = useRightPanelStore.getState();
+  const source = selectThreadRightPanelState(store.byThreadKey, from);
+  if (source.isOpen) {
+    store.show(to);
+    store.setMaximized(to, source.maximized === true);
+    return;
+  }
+  store.close(to);
+}
+
 function selectThreadPanelVisibility(
   byThreadKey: Record<string, ThreadPanelVisibility>,
   ref: ScopedThreadRef | null | undefined,

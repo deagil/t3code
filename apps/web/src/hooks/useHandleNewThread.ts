@@ -3,7 +3,7 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
@@ -46,6 +46,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
+import { carryRightPanelLayoutFrom } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
@@ -149,10 +150,19 @@ export function createNewThreadHandler(router: AnyRouter) {
       setPrompt(draftId, options.prompt);
     };
     const currentRouteTarget = getCurrentRouteTarget();
+    const sourceDraft =
+      currentRouteTarget?.kind === "draft" ? getDraftSession(currentRouteTarget.draftId) : null;
+    const sourcePanelRef =
+      currentRouteTarget?.kind === "server"
+        ? currentRouteTarget.threadRef
+        : sourceDraft
+          ? scopeThreadRef(sourceDraft.environmentId, sourceDraft.threadId)
+          : null;
+    const carryRightPanel = (environmentId: EnvironmentId, threadId: ThreadId) => {
+      carryRightPanelLayoutFrom(sourcePanelRef, scopeThreadRef(environmentId, threadId));
+    };
     const carrySourceShell =
       currentRouteTarget?.kind === "server" ? readThreadShell(currentRouteTarget.threadRef) : null;
-    const carrySourceDraft =
-      currentRouteTarget?.kind === "draft" ? getDraftSession(currentRouteTarget.draftId) : null;
     const carrySourceComposer = currentRouteTarget
       ? getComposerDraft(
           currentRouteTarget.kind === "server"
@@ -173,7 +183,7 @@ export function createNewThreadHandler(router: AnyRouter) {
     const carryInteractionMode =
       carrySourceComposer?.interactionMode ??
       carrySourceShell?.interactionMode ??
-      carrySourceDraft?.interactionMode ??
+      sourceDraft?.interactionMode ??
       null;
     const project = projects.find(
       (candidate) =>
@@ -364,6 +374,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         };
         seedPrompt(emptyStoredDraftThread.draftId);
         applyProjectFile?.(emptyStoredDraftThread.draftId);
+        carryRightPanel(emptyStoredDraftThread.environmentId, emptyStoredDraftThread.threadId);
         const routeTargetAfterWrites = getCurrentRouteTarget();
         if (
           routeTargetAfterWrites?.kind === "draft" &&
@@ -405,6 +416,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         ...pickExplicitWorkspaceOptions(options),
       });
       seedPrompt(currentRouteTarget.draftId);
+      carryRightPanel(latestActiveDraftThread.environmentId, latestActiveDraftThread.threadId);
       return Promise.resolve({
         draftId: currentRouteTarget.draftId,
         threadId: latestActiveDraftThread.threadId,
@@ -438,6 +450,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       }
       seedPrompt(draftId);
       defaultEnvMode?.applyProjectFile(draftId);
+      carryRightPanel(projectRef.environmentId, threadId);
       await router.navigate({
         to: "/draft/$draftId",
         params: { draftId },

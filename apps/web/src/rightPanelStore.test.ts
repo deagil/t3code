@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { useClosedViewStore } from "./closedViewStore";
 import { createMemoryStorage } from "./lib/storage";
 import {
+  carryRightPanelLayoutFrom,
   hostRightPanel,
   isPreviewFileSurface,
+  isRightPanelOpen,
   migratePersistedRightPanelState,
   openPanelInPlace,
   pullRequestSurface,
@@ -61,6 +63,22 @@ describe("rightPanelStore", () => {
     expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refB)?.id).toBe(
       "file:src/app.ts",
     );
+  });
+
+  it("matches a new thread's panel layout to the current thread", () => {
+    const store = useRightPanelStore.getState();
+    store.toggleVisibility(refA);
+    store.setMaximized(refA, true);
+    carryRightPanelLayoutFrom(refA, refB);
+    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB)).toEqual({
+      isOpen: true,
+      activeSurfaceId: null,
+      surfaces: [],
+      maximized: true,
+    });
+    store.close(refA);
+    carryRightPanelLayoutFrom(refA, refB);
+    expect(isRightPanelOpen(refB)).toBe(false);
   });
 
   it("shows a thread's page for what the user opens in its unseen panel, and only for that", () => {
