@@ -63,6 +63,7 @@ import {
   type TimelineEntry,
   type WorkLogEntry,
 } from "../../session-logic";
+import { toolKindsOf, type ToolKind } from "./toolBatches";
 import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
 import {
   type MessageId,
@@ -572,6 +573,23 @@ type AgentDisclosure = {
 
 const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
 
+/** A message sent mid-turn, shown as a step between the calls around it. */
+export interface ChainNote {
+  /** The id of the call this message came before. */
+  readonly beforeEntryId: string;
+  readonly message: ChatMessage;
+}
+
+function sameChainNotes(a: ReadonlyArray<ChainNote> = [], b: ReadonlyArray<ChainNote> = []) {
+  return (
+    a.length === b.length &&
+    a.every(
+      (note, index) =>
+        note.message === b[index]!.message && note.beforeEntryId === b[index]!.beforeEntryId,
+    )
+  );
+}
+
 export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly continuesWorkLog?: boolean;
   readonly historyEndOrdinal?: number | undefined;
@@ -610,6 +628,7 @@ type MessagesTimelineRowContent =
     }
   | {
       kind: "work";
+      notes?: ReadonlyArray<ChainNote>;
       id: string;
       createdAt: string;
       groupedEntries: WorkLogEntry[];
@@ -618,14 +637,18 @@ type MessagesTimelineRowContent =
     }
   | {
       kind: "work-live";
+      notes?: ReadonlyArray<ChainNote>;
       id: string;
       createdAt: string;
       entry: WorkLogEntry;
       groupedEntries: WorkLogEntry[];
       groupId: string;
+      /** The latest mid-turn message, shown under the tools as ordinary text. */
+      message?: ChatMessage;
       expanded: boolean;
       active: boolean;
-      thought?: WorkLogEntry;
+      /** The turn's start, when this row carries its elapsed time. */
+      startedAt?: string;
     }
   | {
       kind: "working";
@@ -634,6 +657,8 @@ type MessagesTimelineRowContent =
       createdAt: string | null;
       /** A running compaction owns the working row, so its divider appears only once it ends. */
       compacting?: true;
+      /** The row sits at the bottom of the thread and shows the elapsed time alone. */
+      tail?: true;
     }
   | {
       kind: "thinking";
@@ -643,6 +668,11 @@ type MessagesTimelineRowContent =
       label?: string;
       groupId?: string;
       expanded?: boolean;
+      /** The turn's start, when this row carries its elapsed time. */
+      startedAt?: string;
+      /** The tiles and latest message of a group whose last call failed. */
+      toolKinds?: ReadonlyArray<ToolKind>;
+      message?: ChatMessage;
     }
   | {
       kind: "work-toggle";
@@ -658,6 +688,7 @@ type MessagesTimelineRowContent =
       toolIcon?: WorkLogEntry["toolIcon"];
       /** The group's tool source, so a client can show an icon the provider didn't send. */
       toolSourceKey?: string;
+      toolKinds?: ReadonlyArray<ToolKind>;
       hasFailure: boolean;
     }
   | {
@@ -674,6 +705,7 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: string;
       runId: RunId;
+      toolKinds?: ReadonlyArray<ToolKind>;
       label: string;
       expanded: boolean;
     }
@@ -789,6 +821,7 @@ function expandedWorkGroupRow(
   groupId: string,
   createdAt: string,
   groupedEntries: WorkLogEntry[],
+  notes: ReadonlyArray<ChainNote> = [],
 ): Extract<MessagesTimelineRow, { kind: "work" }> {
   return {
     kind: "work",
@@ -796,6 +829,7 @@ function expandedWorkGroupRow(
     createdAt,
     groupedEntries,
     isExpandedToolGroup: true,
+    ...(notes.length > 0 ? { notes } : {}),
   };
 }
 
@@ -2194,7 +2228,28 @@ export function deriveMessagesTimelineRows(
       isCommandCompletion(entry.structuredPayload)
     );
 
+  const isChainableMessage = (message: ChatMessage) =>
+    message.role === "assistant" &&
+    message.text.trim().length > 0 &&
+    !message.attachments?.length &&
+    message.id !== input.revealedMessageId;
+  /** Steps that keep a row of their own, wherever they fall in a turn. */
+  const standsAlone = (entry: WorkLogEntry) =>
+    isHiddenDeferredTurnAnchor(entry) ||
+    entry.tone === "error" ||
+    entry.sourceActivityKind === "runtime.error" ||
+    entry.itemType === "system_notice" ||
+    (entry.itemType === "error" && entry.toolLifecycleStatus === "failed") ||
+    isStandaloneNotification(entry) ||
+    entry.itemType === "todo_list" ||
+    entry.questionAnswer !== undefined ||
+    isPendingApproval(entry);
+
   const activeToolEntries: Array<Extract<TimelineEntry, { kind: "work" }>> = [];
+  const liveNotes: Array<ChainNote> = [];
+  const liveNoteEntryIds: string[] = [];
+  // A message with no call after it yet may be the answer, so it reads as a reply.
+  let replyFollows = false;
   if (
     input.isWorking &&
     workingAgents?.expanded !== false &&
@@ -2203,18 +2258,23 @@ export function deriveMessagesTimelineRows(
     let tailAttemptId: string | null | undefined;
     for (let index = timelineEntries.length - 1; index >= activeTurnHeaderIndex; index -= 1) {
       const entry = timelineEntries[index]!;
+      if (entry.kind === "message") {
+        if (entry.message.role === "user") break;
+        if (!runIdIsActiveResponse(entry.message.runId) || foldsByAnchorEntryId.has(entry.id))
+          continue;
+        const next = activeToolEntries.at(-1);
+        if (next === undefined) {
+          replyFollows = true;
+        } else if (isChainableMessage(entry.message)) {
+          liveNotes.unshift({ beforeEntryId: next.id, message: entry.message });
+          liveNoteEntryIds.push(entry.id);
+        }
+        continue;
+      }
+      if (entry.kind !== "work") continue;
       if (
-        entry.kind !== "work" ||
-        isHiddenDeferredTurnAnchor(entry.entry) ||
-        entry.entry.tone === "error" ||
-        entry.entry.sourceActivityKind === "runtime.error" ||
-        entry.entry.itemType === "system_notice" ||
-        isStandaloneNotification(entry.entry) ||
-        entry.entry.itemType === "todo_list" ||
-        entry.entry.questionAnswer !== undefined ||
-        isPendingApproval(entry.entry) ||
-        !runIdIsActiveResponse(entry.entry.runId) ||
         entry.entry.sourceActivityKind === "context-compaction" ||
+        !runIdIsActiveResponse(entry.entry.runId) ||
         collapsedEntryIds.has(entry.id) ||
         collapsedSupersededEntryIds.has(entry.id) ||
         foldsByAnchorEntryId.has(entry.id) ||
@@ -2222,6 +2282,10 @@ export function deriveMessagesTimelineRows(
       ) {
         break;
       }
+      // A question is an exchange with the user, so what came before it keeps its place.
+      if (entry.entry.questionAnswer !== undefined || entry.entry.itemType === "user_input_request")
+        break;
+      if (standsAlone(entry.entry)) continue;
       if (tailAttemptId === undefined) {
         tailAttemptId = entry.attempt?.id ?? null;
       } else if ((entry.attempt?.id ?? null) !== tailAttemptId) {
@@ -2243,18 +2307,19 @@ export function deriveMessagesTimelineRows(
   );
   const latestToolKeepsActivityLive =
     latestRunningToolEntry !== undefined ||
-    (latestVisibleToolEntry !== undefined &&
+    (!replyFollows &&
+      latestVisibleToolEntry !== undefined &&
       workEntryIndicatesToolSuccess(latestVisibleToolEntry.entry) &&
       !input.pendingApprovalRequestIds?.size);
   const latestToolFailed =
+    !replyFollows &&
     latestRunningToolEntry === undefined &&
     latestVisibleToolEntry !== undefined &&
     latestVisibleToolEntry.entry.toolLifecycleStatus !== "declined" &&
     workEntryDisplayIndicatesToolFailure(latestVisibleToolEntry.entry);
 
-  const latestThoughtEntry = visibleActiveToolEntries.findLast(
-    (entry) => entry.entry.itemType === "reasoning" && (entry.entry.detail?.trim() ?? "") !== "",
-  );
+  const latestMessage = replyFollows ? undefined : liveNotes.at(-1)?.message;
+  const liveNoteFields = liveNotes.length > 0 ? { notes: liveNotes } : {};
   const activeWorkPlacementEntryId = latestVisibleToolEntry?.id;
   const activeWorkRow =
     activeWorkAnchor && latestVisibleToolEntry && !latestToolFailed
@@ -2271,12 +2336,15 @@ export function deriveMessagesTimelineRows(
             groupId,
             expanded: input.expandedWorkGroupIds?.has(groupId) ?? false,
             active: latestToolKeepsActivityLive,
-            ...(latestThoughtEntry ? { thought: latestThoughtEntry.entry } : {}),
+            ...(latestMessage ? { message: latestMessage } : {}),
+            ...liveNoteFields,
           };
         })()
       : null;
   const activeWorkEntryIds = new Set(
-    activeWorkRow !== null || latestToolFailed ? activeToolEntries.map((entry) => entry.id) : [],
+    activeWorkRow !== null || latestToolFailed
+      ? [...activeToolEntries.map((entry) => entry.id), ...liveNoteEntryIds]
+      : [],
   );
   // A bare `/compact` turn is the compaction itself: one compaction row stands in for its prompt
   // and working indicator, from the moment the turn starts. Likewise an answered "compact before
@@ -2393,6 +2461,7 @@ export function deriveMessagesTimelineRows(
           activeWorkRow.groupId,
           activeWorkRow.createdAt,
           activeWorkRow.groupedEntries,
+          liveNotes,
         ),
       );
     }
@@ -2404,6 +2473,59 @@ export function deriveMessagesTimelineRows(
       ),
     );
   };
+
+  // An opened turn reads as one chain: its calls, thoughts and mid-turn messages together.
+  const chains = new Map<string, { entries: WorkLogEntry[]; notes: ChainNote[] }>();
+  const chainedEntryIds = new Set<string>();
+  for (const fold of foldsByAnchorEntryId.values()) {
+    if (!input.expandedRunIds?.has(fold.runId)) continue;
+    let ids: string[] = [];
+    let entries: WorkLogEntry[] = [];
+    let notes: ChainNote[] = [];
+    let waiting: ChatMessage[] = [];
+    const flush = () => {
+      // A message after the last call has no step to sit before, so it stays a reply.
+      const chainedIds = waiting.length > 0 ? ids.slice(0, -waiting.length) : ids;
+      if (entries.length > 0 && entries.length + notes.length > 1) {
+        chains.set(chainedIds[0]!, { entries, notes });
+        for (const id of chainedIds) chainedEntryIds.add(id);
+      }
+      ids = [];
+      entries = [];
+      notes = [];
+      waiting = [];
+    };
+    for (const entry of timelineEntries) {
+      if (!fold.entryIds.has(entry.id)) continue;
+      // A row that stays visible splits the chain, so nothing moves past it.
+      if (!fold.hiddenEntryIds.has(entry.id)) {
+        flush();
+        continue;
+      }
+      if (collapsedEntryIds.has(entry.id) || collapsedSupersededEntryIds.has(entry.id)) continue;
+      if (entry.kind === "message" && isChainableMessage(entry.message)) {
+        ids.push(entry.id);
+        waiting.push(entry.message);
+      } else if (
+        entry.kind === "work" &&
+        entry.entry.sourceActivityKind !== "context-compaction" &&
+        !standsAlone(entry.entry)
+      ) {
+        ids.push(entry.id);
+        const interrupted =
+          entry.entry.toolLifecycleStatus === "inProgress" &&
+          entry.entry.runId != null &&
+          failedRunIds.has(entry.entry.runId);
+        if (!workEntryIsVisibleInGroup(entry.entry, interrupted)) continue;
+        for (const message of waiting) notes.push({ beforeEntryId: entry.id, message });
+        waiting = [];
+        entries.push(entry.entry);
+      } else {
+        flush();
+      }
+    }
+    flush();
+  }
 
   for (let index = 0; index < timelineEntries.length; index += 1) {
     const timelineEntry = timelineEntries[index];
@@ -2430,10 +2552,21 @@ export function deriveMessagesTimelineRows(
           ? [String(entry.entry.projectedItem.sourceItemId)]
           : [];
       });
+      // With calls still on the server, the kinds in hand would be only some of them.
+      const toolKinds =
+        deferredWorkItemIds.length > 0
+          ? []
+          : toolKindsOf(
+              [...turnFold.entryIds].flatMap((entryId) => {
+                const entry = timelineEntryById.get(entryId);
+                return entry?.kind === "work" ? [entry.entry] : [];
+              }),
+            );
       nextRows.push({
         kind: "turn-fold",
         id: `turn-fold:${turnFold.runId}`,
         ...(deferredWorkItemIds.length > 0 ? { deferredWorkItemIds } : {}),
+        ...(toolKinds.length > 0 ? { toolKinds } : {}),
         createdAt: turnFold.createdAt,
         historyEndOrdinal: expanded
           ? timelineEntryHistoryOrdinal(timelineEntry)
@@ -2492,6 +2625,18 @@ export function deriveMessagesTimelineRows(
     }
 
     if (activeWorkEntryIds.has(timelineEntry.id)) {
+      continue;
+    }
+
+    const chain = chains.get(timelineEntry.id);
+    if (chain) {
+      const groupId = workGroupId(timelineEntry.id);
+      nextRows.push(
+        expandedWorkGroupRow(groupId, timelineEntry.createdAt, chain.entries, chain.notes),
+        ...viewedImagesRows(groupId, timelineEntry.createdAt, chain.entries),
+      );
+    }
+    if (chainedEntryIds.has(timelineEntry.id)) {
       continue;
     }
 
@@ -2703,6 +2848,7 @@ export function deriveMessagesTimelineRows(
                 ? singleEntry.label
                 : summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary,
             summaryKind,
+            toolKinds: toolKindsOf(visibleGroupedEntries),
             ...(groupToolSurface ? { toolSurface: groupToolSurface } : {}),
             ...(groupToolIcon ? { toolIcon: groupToolIcon } : {}),
             ...(primarySourceKey ? { toolSourceKey: primarySourceKey } : {}),
@@ -2972,9 +3118,16 @@ export function deriveMessagesTimelineRows(
         createdAt: input.activeTurnStartedAt ?? null,
         groupId,
         expanded,
+        toolKinds: [
+          ...toolKindsOf(groupedEntries),
+          ...(liveNotes.length > 0 ? (["message"] as const) : []),
+        ],
+        ...(latestMessage ? { message: latestMessage } : {}),
       });
       if (expanded) {
-        nextRows.push(expandedWorkGroupRow(groupId, failedGroupAnchor.createdAt, groupedEntries));
+        nextRows.push(
+          expandedWorkGroupRow(groupId, failedGroupAnchor.createdAt, groupedEntries, liveNotes),
+        );
       }
       nextRows.push(...viewedImagesRows(groupId, failedGroupAnchor.createdAt, groupedEntries));
     } else {
@@ -3231,6 +3384,11 @@ function replaceStreamingMessageRows(
     replacements.set(previousEntry.message, entry);
   }
   if (replacements.size === 0 && thoughts.size === 0 && plans.size === 0) return previous.rows;
+  // A message folded into a chain has no row to patch.
+  for (const row of previous.rows) {
+    if (row.kind !== "work" && row.kind !== "work-live") continue;
+    if (row.notes?.some((note) => replacements.has(note.message))) return null;
+  }
   // Rows settle superseded thinking after tool visibility filtering, which these entries
   // have not seen; the fast path keeps item status, so the row's settled status still holds.
   const patchedThoughts = new Map<WorkLogEntry, WorkLogEntry>();
@@ -3271,7 +3429,6 @@ function replaceStreamingMessageRows(
         ...row,
         entry: patchThought(row.entry),
         groupedEntries,
-        ...(row.thought ? { thought: patchThought(row.thought) } : {}),
       };
     }
     if (row.kind === "work") {
@@ -3370,6 +3527,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.createdAt === (b as typeof a).createdAt &&
         a.compacting === (b as typeof a).compacting &&
+        a.tail === (b as typeof a).tail &&
         shallow(a.agents, (b as typeof a).agents)
       );
     case "thinking": {
@@ -3378,7 +3536,10 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.createdAt === bt.createdAt &&
         a.groupId === bt.groupId &&
         a.expanded === bt.expanded &&
-        a.label === bt.label
+        a.label === bt.label &&
+        a.startedAt === bt.startedAt &&
+        a.message === bt.message &&
+        a.toolKinds?.join() === bt.toolKinds?.join()
       );
     }
     case "worktree-setup": {
@@ -3406,6 +3567,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.createdAt === bf.createdAt &&
         a.label === bf.label &&
         a.expanded === bf.expanded &&
+        (a.kind !== "turn-fold" ||
+          (bf.kind === "turn-fold" && a.toolKinds?.join() === bf.toolKinds?.join())) &&
         (a.kind !== "turn-fold" || (bf.kind === "turn-fold" && shallow(a.agents, bf.agents))) &&
         anchors.length === nextAnchors.length &&
         anchors.every((id, index) => id === nextAnchors[index])
@@ -3480,6 +3643,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.isExpandedToolGroup === bw.isExpandedToolGroup &&
         a.displayLabel === bw.displayLabel &&
+        sameChainNotes(a.notes, bw.notes) &&
         sameWorkEntries(a.groupedEntries, bw.groupedEntries)
       );
     }
@@ -3491,7 +3655,9 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupId === bw.groupId &&
         a.expanded === bw.expanded &&
         a.active === bw.active &&
+        a.startedAt === bw.startedAt &&
         Equal.equals(a.entry, bw.entry) &&
+        sameChainNotes(a.notes, bw.notes) &&
         sameWorkEntries(a.groupedEntries, bw.groupedEntries)
       );
     }
@@ -3499,6 +3665,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     case "work-toggle": {
       const bw = b as typeof a;
       return (
+        a.toolKinds?.join() === (b as typeof a).toolKinds?.join() &&
         a.createdAt === bw.createdAt &&
         a.runId === bw.runId &&
         a.groupId === bw.groupId &&

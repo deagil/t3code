@@ -34,7 +34,7 @@ export function toolIconAcceptsTint(toolIcon: ToolActivityIcon | undefined): boo
   return toolIcon === undefined;
 }
 
-function BrowserAppIcon({ className }: { className: string }) {
+export function BrowserAppIcon({ className }: { className: string }) {
   return (
     <svg
       viewBox="0 0 24 24"

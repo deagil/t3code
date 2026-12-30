@@ -4829,6 +4829,8 @@
   "9bbecec926c3b695": "Reintentar",
   "de5331276861cb54": "Copiar mensaje",
   "4e61e6a74e395adc": [["count", "plural", { "one": [["path"], " y ", ["count"], " más"], "other": [["path"], " y ", ["count"], " más"] }]],
+  "e4f4e24405bf420f": ["Leyendo ", ["file"]],
+  "dd9047fb930aa026": ["Editando ", ["file"]],
   "42b5d2e261922d73": "Intento reemplazado",
   "c2cd1abeed1da46d": "Compactación del contexto",
   "b155a9a21242207e": "Contexto de",

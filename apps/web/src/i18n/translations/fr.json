@@ -4860,6 +4860,8 @@
   "9bbecec926c3b695": "Réessayer",
   "de5331276861cb54": "Copier le message",
   "4e61e6a74e395adc": [["count", "plural", { "one": [["path"], " +", ["count"], " autre"], "other": [["path"], " +", ["count"], " autres"] }]],
+  "e4f4e24405bf420f": ["Lecture de ", ["file"]],
+  "dd9047fb930aa026": ["Modification de ", ["file"]],
   "42b5d2e261922d73": "Tentative remplacée",
   "c2cd1abeed1da46d": "Compactage du contexte",
   "b155a9a21242207e": "Contexte de",

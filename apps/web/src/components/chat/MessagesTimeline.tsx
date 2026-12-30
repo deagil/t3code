@@ -183,6 +183,8 @@ import {
 } from "./timelineViewport";
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
+import { placeWorkingTime } from "./workingTime";
+import { ToolTiles } from "./ToolTiles";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
@@ -779,7 +781,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const rows = useStableRows(
+    placeWorkingTime(
+      rawRows,
+      isPreparingWorktree || isCompacting || worktreeSetup?.phase === "running",
+    ),
+    listIdentityKey,
+  );
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
     openAtLastUserMessage &&
@@ -2225,6 +2233,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
               anchorKey={row.id}
               groupedEntries={row.groupedEntries}
               isExpandedToolGroup={row.isExpandedToolGroup}
+              notes={row.notes}
               displayLabel={row.displayLabel}
             />
           ) : null}
@@ -2417,13 +2426,14 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   );
 
   return (
-    <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
+    <div className="group/timeline-row pe-0.5">
       <div className="relative flex items-center gap-1">
         <WorkDisclosure
           expanded={row.expanded}
           loading={loading}
           onToggle={toggle}
           agents={row.agents}
+          tiles={row.toolKinds ? <ToolTiles kinds={row.toolKinds} /> : undefined}
           label={error ? `${row.label} · ${error}` : row.label}
         />
         <TimelineRowTimestamp

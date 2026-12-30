@@ -4335,6 +4335,8 @@
   "9bbecec926c3b695": "Retry",
   "de5331276861cb54": "Copy message",
   "4e61e6a74e395adc": [["count", "plural", { "one": [["path"], " +", ["count"], " more"], "other": [["path"], " +", ["count"], " more"] }]],
+  "e4f4e24405bf420f": ["Reading ", ["file"]],
+  "dd9047fb930aa026": ["Editing ", ["file"]],
   "42b5d2e261922d73": "Superseded attempt",
   "c2cd1abeed1da46d": "Context compaction",
   "b155a9a21242207e": "Context from",

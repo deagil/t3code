@@ -39,6 +39,8 @@ import {
   workEntryDisplayLabel,
   workEntryIsVisibleInGroup,
 } from "./MessagesTimeline.logic";
+import { placeWorkingTime } from "./workingTime";
+import { batchToolCalls, toolKindsOf } from "./toolBatches";
 
 describe("deriveMessagesTimelineRows", () => {
   it.each(["waiting"] as const)(
@@ -537,9 +539,9 @@ describe("deriveMessagesTimelineRows", () => {
       expanded.some(
         (row) =>
           row.id === "work-entry-after-text-0" ||
-          (row.kind === "work-toggle" &&
-            row.id === "work-toggle:work-entry-after-text-0" &&
-            row.hiddenCount === count),
+          (row.kind === "work" &&
+            row.groupedEntries.filter((entry) => entry.id.startsWith("work-after-text-")).length ===
+              count),
       ),
     ).toBe(true);
 
@@ -1039,7 +1041,7 @@ describe("deriveMessagesTimelineRows", () => {
     expect(shape(expanded)).toEqual([
       "user:launch",
       "fold:Worked for 8s",
-      "work-toggle",
+      "work",
       "assistant:launch-answer",
       "user:resume",
       "fold:Worked for 8s",
@@ -1289,7 +1291,7 @@ describe("deriveMessagesTimelineRows", () => {
     expect(viewedImages(false)).toEqual([{ after: "work-live", paths }]);
     // A settled turn's fold keeps hiding its work, images included, until it is opened.
     expect(viewedImages(true)).toEqual([]);
-    expect(viewedImages(true, new Set([runId]))).toEqual([{ after: "work-toggle", paths }]);
+    expect(viewedImages(true, new Set([runId]))).toEqual([{ after: "work", paths }]);
   });
 
   it("reuses one activity row for initial thinking and the latest tool", () => {
@@ -1484,8 +1486,7 @@ describe("v2 run and attempt history", () => {
     expect(expandedRows.map((row) => row.id)).toEqual([
       "user-entry",
       "turn-fold:turn-1",
-      "assistant-thought-entry",
-      "work-toggle:work-entry-1",
+      "work-group:assistant-thought-entry:details",
       "thread-created-entry",
       "assistant-final-entry",
     ]);
@@ -1647,8 +1648,7 @@ describe("v2 run and attempt history", () => {
     expect(rows(turn, "hideSuccessful")).toEqual([
       "user",
       "turn-fold:turn-1",
-      "step",
-      "failed",
+      "work-group:step:details",
       "final",
     ]);
     expect(rows([user, failed, final], "hideAll")).toEqual(["user", "final"]);
@@ -3720,24 +3720,8 @@ describe("failed turn transcript", () => {
           runId,
           expanded: true,
         });
-        const workToggle = expandedRows.find((row) => row.kind === "work-toggle");
-        expect(workToggle).toEqual(expect.objectContaining({ hiddenCount: 3, expanded: false }));
         expect(
           expandedRows
-            .flatMap((row) => (row.kind === "work" ? row.groupedEntries : []))
-            .map((entry) => entry.id),
-        ).toEqual(["failure"]);
-        const expandedWorkRows = deriveMessagesTimelineRows({
-          timelineEntries,
-          latestRun,
-          expandedRunIds: new Set([runId]),
-          expandedWorkGroupIds: new Set(workToggle ? [workToggle.groupId] : []),
-          isWorking: false,
-          turnDiffSummaries: [],
-          supportsConversationRollback: false,
-        });
-        expect(
-          expandedWorkRows
             .flatMap((row) => (row.kind === "work" ? row.groupedEntries : []))
             .map((entry) => entry.id),
         ).toEqual(["command", "command-1", "command-2", "failure"]);
@@ -3920,9 +3904,6 @@ describe("failed turn transcript", () => {
         visibleTurnItems: items,
         optimisticMessages: [],
       });
-      const hasCollapsibleCompletedPair = statuses.some(
-        (status, index) => status === "completed" && statuses[index + 1] === "completed",
-      );
       const nonCompletedIds = trailingItems
         .filter((item) => item.status !== "completed")
         .map((item) => String(item.id));
@@ -3968,32 +3949,11 @@ describe("failed turn transcript", () => {
           turnDiffSummaries: [],
           supportsConversationRollback: false,
         });
-        const workToggle = expanded.find((row) => row.kind === "work-toggle");
-        if (hasCollapsibleCompletedPair) {
-          expect(workToggle).toMatchObject({ hiddenCount: 2, expanded: false });
-          for (const id of nonCompletedIds) {
-            expect(standaloneWorkGroups(expanded)).toContainEqual([id]);
-          }
-        } else {
-          expect(workToggle).toBeUndefined();
-          expect(standaloneWorkGroups(expanded)).toEqual([
-            ["command-before"],
-            ...trailingItems.map((item) => [String(item.id)]),
-            ["failure"],
-          ]);
+        for (const id of nonCompletedIds) {
+          expect(standaloneWorkGroups(expanded)).toContainEqual([id]);
         }
-
-        const expandedTools = deriveMessagesTimelineRows({
-          timelineEntries,
-          latestRun,
-          expandedRunIds: new Set([runId]),
-          expandedWorkGroupIds: new Set(workToggle ? [workToggle.groupId] : []),
-          isWorking: false,
-          turnDiffSummaries: [],
-          supportsConversationRollback: false,
-        });
         expect(
-          expandedTools.flatMap((row) =>
+          expanded.flatMap((row) =>
             row.kind === "work" ? row.groupedEntries.map((entry) => entry.id) : [],
           ),
         ).toEqual(["command-before", ...trailingItems.map((item) => String(item.id)), "failure"]);
@@ -4323,4 +4283,100 @@ describe("deferredTurn anchors under toolCallVisibility", () => {
       expect(legacyCollapsed.some((row) => row.kind === "turn-fold")).toBe(false);
     },
   );
+});
+
+describe("placeWorkingTime", () => {
+  const startedAt = "2026-01-01T00:00:00.000Z";
+  const working = { kind: "working", id: "working-indicator-row", createdAt: startedAt } as const;
+  const thinking = { kind: "thinking", id: "live-activity-row", createdAt: startedAt } as const;
+  const placedMessage = (id: string, role: "user" | "assistant") =>
+    ({ kind: "message", id, message: { role } }) as unknown as MessagesTimelineRow;
+  const list = (...items: MessagesTimelineRow[]) => items;
+  const ids = (items: MessagesTimelineRow[]) => items.map((row) => row.id);
+
+  it("puts the turn time on the live step and drops the header", () => {
+    const placed = placeWorkingTime(list(placedMessage("ask", "user"), working, thinking), false);
+    expect(ids(placed)).toEqual(["ask", "live-activity-row"]);
+    expect(placed[1]).toMatchObject({ startedAt });
+  });
+
+  it("shows the time alone below a streaming reply, ahead of queued messages", () => {
+    const placed = placeWorkingTime(
+      list(
+        placedMessage("ask", "user"),
+        working,
+        placedMessage("reply", "assistant"),
+        placedMessage("next", "user"),
+      ),
+      false,
+    );
+    expect(ids(placed)).toEqual(["ask", "reply", "working-indicator-row", "next"]);
+    expect(placed[2]).toMatchObject({ tail: true });
+  });
+
+  it("keeps a header that says more than the time", () => {
+    const compacting = list({ ...working, compacting: true }, thinking);
+    expect(placeWorkingTime(compacting, false)).toBe(compacting);
+    const settingUp = list(working, thinking);
+    expect(placeWorkingTime(settingUp, true)).toBe(settingUp);
+  });
+
+  it("returns the same rows for the same input", () => {
+    const input = list(working, thinking);
+    expect(placeWorkingTime(input, false)).toBe(placeWorkingTime(input, false));
+  });
+});
+
+describe("batchToolCalls", () => {
+  const call = (id: string, itemType: "command_execution" | "file_change" | "file_search") =>
+    ({ id, createdAt: "", label: id, tone: "tool", itemType }) as WorkLogEntry;
+  const reads = (from: number, count: number) =>
+    Array.from({ length: count }, (_, index) => call(`look-${from + index}`, "file_search"));
+  const shape = (entries: WorkLogEntry[]) =>
+    batchToolCalls(entries).map((batch) => [batch.group, batch.entries.length]);
+
+  it("keeps edits and commands together through a few lookups", () => {
+    const entries = [
+      call("edit", "file_change"),
+      ...reads(0, 4),
+      call("test", "command_execution"),
+      call("fix", "file_change"),
+    ];
+    expect(shape(entries)).toEqual([["change", 7]]);
+    expect(toolKindsOf(entries)).toEqual(["edit", "explore", "command"]);
+  });
+
+  it("gives a thought its own step only where the work changes", () => {
+    const thought = (id: string) =>
+      ({
+        id,
+        createdAt: "",
+        label: id,
+        tone: "thinking",
+        itemType: "reasoning",
+        detail: id,
+      }) as WorkLogEntry;
+    const entries = [
+      thought("plan"),
+      call("edit", "file_change"),
+      thought("still-editing"),
+      call("test", "command_execution"),
+      thought("next"),
+    ];
+    expect(shape(entries)).toEqual([
+      ["think", 1],
+      ["change", 3],
+      ["think", 1],
+    ]);
+  });
+
+  it("starts a new batch at the fifth lookup, leaving earlier batches as they were", () => {
+    const before = [call("edit", "file_change"), ...reads(0, 4)];
+    const after = [...before, ...reads(4, 1)];
+    expect(shape(before)).toEqual([["change", 5]]);
+    expect(shape(after)).toEqual([
+      ["change", 1],
+      ["explore", 5],
+    ]);
+  });
 });

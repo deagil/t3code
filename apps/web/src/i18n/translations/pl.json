@@ -5338,6 +5338,8 @@
   "9bbecec926c3b695": "Ponów",
   "de5331276861cb54": "Kopiuj wiadomość",
   "4e61e6a74e395adc": [["count", "plural", { "few": [["path"], " +", ["count"], " więcej"], "many": [["path"], " +", ["count"], " więcej"], "one": [["path"], " +", ["count"], " więcej"], "other": [["path"], " +", ["count"], " więcej"] }]],
+  "e4f4e24405bf420f": ["Odczytywanie ", ["file"]],
+  "dd9047fb930aa026": ["Edytowanie ", ["file"]],
   "42b5d2e261922d73": "Zastąpiona próba",
   "c2cd1abeed1da46d": "Kompaktowanie kontekstu",
   "b155a9a21242207e": "Kontekst z",
