@@ -269,6 +269,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       var(--chat-composer-attached-seam, rgb(0 0 0 / 18%)) var(--chat-composer-attachment-overlap),
       transparent calc(var(--chat-composer-attachment-overlap) + 10px)
     );
+  /* Browser empty page: white toolbar and messages-facing gutter ease into the canvas. */
+  --background-image-preview-empty:
+    linear-gradient(to right, var(--background), transparent 2.5rem),
+    linear-gradient(to bottom, var(--background), var(--canvas) 3rem);
   --color-zinc-25: oklch(99.2% 0 0);
   --animate-skeleton: skeleton 2.4s infinite;
   /* Duty-cycled indicator animations: long holds with stepped ramps, so the
@@ -343,6 +347,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-code: var(--code-background);
   --color-foreground: var(--contrast-foreground);
   --color-background: var(--background);
+  --color-canvas: var(--canvas);
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
   --color-message-action: var(--message-action);
@@ -1460,7 +1465,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 :root {
   color-scheme: light;
   --radius: 0.5rem;
-  --background: color-mix(in oklab, var(--color-zinc-100) 50%, var(--color-zinc-50));
+  --canvas: color-mix(in oklab, var(--color-zinc-100) 50%, var(--color-zinc-50));
+  --background: var(--canvas);
   --app-chrome-background: var(--background);
   --toolbar-background: var(--app-chrome-background);
   --toolbar-foreground: var(--foreground);
@@ -1542,6 +1548,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     /* The canvas is true black, matching the sidebar. Raised surfaces keep the tone they had
        over neutral-950, so cards, popovers, and the composer still lift. Borders and hover
        states provide separation without milky gray fills. */
+    --canvas: #000;
     --background: #000;
     --surface-raised: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
     --right-panel-surface: var(--card);
@@ -1683,6 +1690,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 /* The non-empty marker adds enough specificity to outrank the generated root
    dark variant without reintroducing raw `.dark` selectors. */
 html[data-theme-id]:not([data-theme-id=""]) {
+  --canvas: var(--app-theme-canvas);
   --background: var(--app-theme-canvas);
   --app-chrome-background: var(--app-theme-chrome);
   --toolbar-background: var(--app-theme-toolbar);

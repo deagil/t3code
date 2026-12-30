@@ -2,15 +2,17 @@ import { T } from "gt-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseUrl } from "@t3tools/shared/url";
-import { Globe, History, RadioTower } from "lucide-react";
 
 import type { BrowserHistoryEntry } from "~/browserHistoryStore";
-import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
-import { DiscoveryList } from "../ui/discovery-list";
+import { SettingsGroup } from "~/components/settings/SettingsGroup";
 
 import { PreviewLocalServerCard } from "./PreviewLocalServerCard";
 import { PreviewRecentUrlCard } from "./PreviewRecentUrlCard";
 import { useDiscoveredLocalServers } from "./useDiscoveredLocalServers";
+
+// Same inset hairlines as the Welcome page groups: they stop short of the card edge.
+const PREVIEW_GROUP_CLASS =
+  "overflow-hidden bg-card [&>*:not(:first-child)]:relative [&>*:not(:first-child)]:before:pointer-events-none [&>*:not(:first-child)]:before:absolute [&>*:not(:first-child)]:before:inset-x-3 [&>*:not(:first-child)]:before:top-0 [&>*:not(:first-child)]:before:h-px [&>*:not(:first-child)]:before:bg-border/50 [&>*:not(:first-child)]:before:content-[''] sm:[&>*:not(:first-child)]:before:inset-x-4";
 
 interface Props {
   threadRef: ScopedThreadRef;
@@ -38,77 +40,76 @@ export function PreviewEmptyState({
   const recents: BrowserHistoryEntry[] = [];
   for (const entry of recentEntries) {
     if (parseUrl(entry.url) !== null) recents.push(entry);
-    if (recents.length === 8) break;
-  }
-
-  if (servers.length === 0 && recents.length === 0) {
-    return (
-      <Empty>
-        <EmptyMedia variant="icon">
-          <Globe className="size-4.5 text-muted-foreground" />
-        </EmptyMedia>
-        <EmptyTitle>
-          <T>No preview yet</T>
-        </EmptyTitle>
-        <EmptyDescription>
-          <T>
-            Type a URL above, or run a dev script. Local servers this thread starts will show up
-            here automatically.
-          </T>
-        </EmptyDescription>
-      </Empty>
-    );
+    if (recents.length === 5) break;
   }
 
   return (
-    <div className="scrollbar-gutter-both flex h-full min-h-0 overflow-y-auto px-5 py-8">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
-        {recents.length > 0 ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <History className="size-4 shrink-0" />
-              <h2 className="font-medium">
-                <T>Recently used</T>
-              </h2>
-            </div>
-            <DiscoveryList>
-              {recents.map((entry) => (
-                <PreviewRecentUrlCard
-                  key={entry.url}
-                  threadRef={threadRef}
-                  entry={entry}
-                  disabled={openDisabled}
-                  onOpen={() => onOpenUrl(entry.url)}
-                  onRemove={() => onRemoveRecent(entry.url)}
-                />
-              ))}
-            </DiscoveryList>
-          </div>
-        ) : null}
-        {servers.length > 0 ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <RadioTower className="size-4 shrink-0" />
-              <h2 className="font-medium">
-                <T>Local servers</T>
-              </h2>
-            </div>
-            <DiscoveryList>
-              {servers.map((server) => (
-                <PreviewLocalServerCard
-                  key={`${server.host}:${server.port}`}
-                  threadRef={threadRef}
-                  server={server}
-                  disabled={openDisabled}
-                  onOpen={() => onOpenUrl(server.requestedUrl)}
-                />
-              ))}
-            </DiscoveryList>
-            <p className="px-1 text-xs text-muted-foreground">
-              <T>Select a live local server to open it in this browser tab.</T>
+    // The right panel remaps --background to its card surface, so this page uses --canvas
+    // to keep Welcome's gray field behind the white groups.
+    <div className="relative flex h-full min-h-0 flex-col bg-canvas bg-preview-empty">
+      {/* Keeps scrolled rows from colliding with the white toolbar. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-12 bg-linear-to-b from-background to-transparent"
+      />
+      <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-5 pt-12 pb-8">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-8">
+          <div className="flex flex-col gap-2 px-3 sm:px-4">
+            <h1 className="text-2xl font-semibold tracking-tight text-balance text-foreground">
+              <T>No preview yet</T>
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              <T>
+                Type a URL above, or run a dev script. Local servers this thread starts will show up
+                here automatically.
+              </T>
             </p>
           </div>
-        ) : null}
+          {recents.length > 0 ? (
+            <section className="flex flex-col gap-2.5">
+              <div className="flex min-h-7 items-center px-3 sm:px-4">
+                <h2 className="text-base font-semibold text-foreground">
+                  <T>Recently used</T>
+                </h2>
+              </div>
+              <SettingsGroup divided={false} className={PREVIEW_GROUP_CLASS}>
+                {recents.map((entry) => (
+                  <PreviewRecentUrlCard
+                    key={entry.url}
+                    threadRef={threadRef}
+                    entry={entry}
+                    disabled={openDisabled}
+                    onOpen={() => onOpenUrl(entry.url)}
+                    onRemove={() => onRemoveRecent(entry.url)}
+                  />
+                ))}
+              </SettingsGroup>
+            </section>
+          ) : null}
+          {servers.length > 0 ? (
+            <section className="flex flex-col gap-2.5">
+              <div className="flex min-h-7 items-center px-3 sm:px-4">
+                <h2 className="text-base font-semibold text-foreground">
+                  <T>Local servers</T>
+                </h2>
+              </div>
+              <SettingsGroup divided={false} className={PREVIEW_GROUP_CLASS}>
+                {servers.map((server) => (
+                  <PreviewLocalServerCard
+                    key={`${server.host}:${server.port}`}
+                    threadRef={threadRef}
+                    server={server}
+                    disabled={openDisabled}
+                    onOpen={() => onOpenUrl(server.requestedUrl)}
+                  />
+                ))}
+              </SettingsGroup>
+              <p className="px-3 text-xs text-muted-foreground sm:px-4">
+                <T>Select a live local server to open it in this browser tab.</T>
+              </p>
+            </section>
+          ) : null}
+        </div>
       </div>
     </div>
   );
