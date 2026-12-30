@@ -307,8 +307,9 @@ describe("PreviewView", () => {
     mocks.agentRun = { runId: "run-1", status: "running" };
     await using screen = await render(view());
     const address = page.getByRole("textbox", { name: "Search or enter URL" });
-    const lock = () => screen.container.querySelector("[data-preview-agent-lock]");
-    expect(lock()).not.toBeNull();
+    // Desktop overlays portal onto the document so they paint above the webview.
+    const lock = () => document.querySelector("[data-preview-agent-lock]");
+    await vi.waitFor(() => expect(lock()).not.toBeNull());
     await expect.element(address).toBeDisabled();
 
     await userEvent.click(page.getByRole("button", { name: "Take control" }));

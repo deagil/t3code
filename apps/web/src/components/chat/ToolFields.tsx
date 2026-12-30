@@ -17,7 +17,7 @@ const isEmpty = (value: unknown): boolean =>
   isBlank(value) || (typeof value === "object" && Object.keys(value as object).length === 0);
 
 /** "createdAt" reads as "Created", "file_path" as "File path" and "isPrivate" as "Private". */
-export function fieldName(key: string): string {
+function fieldName(key: string): string {
   const words = key
     .replaceAll(/([a-z\d])([A-Z])/g, "$1 $2")
     .replaceAll(/[_-]+/g, " ")
