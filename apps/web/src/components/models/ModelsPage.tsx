@@ -295,6 +295,12 @@ function BenchmarkSource({
             </>
           ) : null}
         </span>
+        <span>
+          <T>
+            Coding and agentic indices are unavailable. Artificial Analysis no longer publishes
+            them.
+          </T>
+        </span>
         {canChangeKey ? (
           <>
             <InlineButton tone="muted" onClick={() => setChangingKey(!changingKey)}>

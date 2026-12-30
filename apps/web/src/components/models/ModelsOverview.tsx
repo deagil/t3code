@@ -44,9 +44,10 @@ export function ModelsOverview({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const speedAvailable = scales.speed !== null;
   const formatMetric = (kind: ModelMetric, value: number | null) =>
     value === null
-      ? "-"
+      ? gt`Unavailable`
       : kind === "intelligence"
         ? value.toFixed(1)
         : kind === "speed"
@@ -72,7 +73,7 @@ export function ModelsOverview({
   const everyEffort = standouts.flatMap((model) => model.efforts);
   const rankOf = (kind: ModelMetric) => {
     const value = focus && measure(kind, focus.figures);
-    if (value === null) return "-";
+    if (value === null) return gt`Unavailable`;
     const values = everyEffort.flatMap((figures) => measure(kind, figures) ?? []);
     const better = values.filter((other) => (kind === "cost" ? other < value : other > value));
     return gt`${{ rank: better.length + 1 }} of ${{ total: Math.max(values.length, better.length + 1) }}`;
@@ -102,7 +103,11 @@ export function ModelsOverview({
             ))}
           </div>
         </section>
-      ) : null}
+      ) : (
+        <p role="status" className="text-sm text-muted-foreground">
+          <T>Recommendations are unavailable until a model has both a score and a price.</T>
+        </p>
+      )}
 
       <section className="flex flex-col gap-3">
         <h2 className="text-sm font-medium text-foreground">
@@ -129,7 +134,11 @@ export function ModelsOverview({
             <Figure label={gt`Score rank`} value={rankOf("intelligence")} />
             <Figure
               label={gt`Speed`}
-              value={formatMetric("speed", focus.figures.tokensPerSecond)}
+              value={
+                speedAvailable
+                  ? formatMetric("speed", focus.figures.tokensPerSecond)
+                  : gt`Unavailable`
+              }
             />
             <Figure
               label={gt`Cost per task`}
@@ -140,6 +149,11 @@ export function ModelsOverview({
         </section>
       ) : null}
 
+      {speedAvailable ? null : (
+        <p role="status" className="text-sm text-muted-foreground">
+          <T>Speed is unavailable. Artificial Analysis did not publish a speed for these models.</T>
+        </p>
+      )}
       <ModelBreakdown
         environmentId={environmentId}
         models={models}

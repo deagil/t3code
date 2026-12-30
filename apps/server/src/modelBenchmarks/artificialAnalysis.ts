@@ -41,7 +41,12 @@ function parseRow(value: unknown): ModelBenchmark | null {
   const costPerTask = firstNumber(
     record(record(row.artificial_analysis_intelligence_index_cost).cost_per_task).total_cost,
   );
+  const performanceV3 = record(row.performance_v3);
+  // From 10 Dec 2026 the old `performance` medians are always null. Speed now lives on
+  // `performance_v3.mean_output_tokens_per_second`. Coding and agentic indices are unpublished.
   const tokensPerSecond = firstNumber(
+    performanceV3.mean_output_tokens_per_second,
+    row.mean_output_tokens_per_second,
     row.median_output_tokens_per_second,
     performance.median_output_tokens_per_second,
   );

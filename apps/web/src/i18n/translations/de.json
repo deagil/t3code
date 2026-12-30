@@ -13607,5 +13607,11 @@
   "b6a3887f9f88accc": ["Gemischt · verbunden auf ", ["count"], " von ", ["total"]],
   "48f84d1e9a268072": ["Gemischt · angemeldet auf ", ["count"], " von ", ["total"]],
   "e093287cf174e3bb": "Keine Berechtigung zum Ändern",
-  "2b2a670d42a82cb0": "Ausgeschaltet"
+  "2b2a670d42a82cb0": "Ausgeschaltet",
+  "298ff7a5cf4e2568": "Unavailable",
+  "fcb0c27fdfa168c2": "Float preview over chat",
+  "4e5067da34b43555": "Coding and agentic indices are unavailable. Artificial Analysis no longer publishes them.",
+  "80f39c6b8c9dbf5d": "Recommendations are unavailable until a model has both a score and a price.",
+  "ec669510dd3a9375": "Speed is unavailable. Artificial Analysis did not publish a speed for these models.",
+  "090b3e82455f0792": "The chart is unavailable until a model has both a score and a price."
 }

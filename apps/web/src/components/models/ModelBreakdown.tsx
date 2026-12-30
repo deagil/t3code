@@ -84,9 +84,13 @@ export function ModelBreakdown({
   const search = useGroupedModelSearch(models, standoutIds, (left, right) =>
     compareModels(left, right, sort.key, sort.ascending),
   );
+  const metricOptions =
+    scales.speed === null
+      ? METRIC_OPTIONS.filter((option) => option.value !== "speed")
+      : METRIC_OPTIONS;
   const columns = [
     { key: "name" as const, label: gt`Model`, bestAscending: true },
-    ...METRIC_OPTIONS.map((option) => ({
+    ...metricOptions.map((option) => ({
       key: option.value,
       label: option.label,
       bestAscending: option.value === "cost",
@@ -177,6 +181,7 @@ export function ModelBreakdown({
                 selectedHere={selectedHere}
                 selectedEffort={selectedHere ? selected.effort : null}
                 scales={scales}
+                metricOptions={metricOptions}
                 providerIcon={providerIcon(model, firstEffort)}
                 disabledReason={disabledReason}
                 isFavorite={isFavorite}
@@ -207,6 +212,7 @@ function ModelGroup({
   selectedHere,
   selectedEffort,
   scales,
+  metricOptions,
   providerIcon,
   disabledReason,
   isFavorite,
@@ -221,6 +227,7 @@ function ModelGroup({
   readonly selectedHere: boolean;
   readonly selectedEffort: string | null;
   readonly scales: RatingScales;
+  readonly metricOptions: ReadonlyArray<(typeof METRIC_OPTIONS)[number]>;
   readonly providerIcon: ReactNode;
   readonly disabledReason: (model: ComparedModel, effort: string) => string | null;
   readonly isFavorite: boolean;
@@ -321,7 +328,7 @@ function ModelGroup({
             ) : null}
           </span>
         </td>
-        {METRIC_OPTIONS.map(({ value: column }) => (
+        {metricOptions.map(({ value: column }) => (
           <td
             key={column}
             className={cn("py-2.5 pl-3 last:pr-2 sm:pl-6", metricColumnClass(column))}
@@ -379,7 +386,7 @@ function ModelGroup({
                     ) : null}
                   </span>
                 </td>
-                {METRIC_OPTIONS.map(({ value: column }) => (
+                {metricOptions.map(({ value: column }) => (
                   <td
                     key={column}
                     className={cn("py-2 pl-3 last:pr-2 sm:pl-6", metricColumnClass(column))}

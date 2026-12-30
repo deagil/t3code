@@ -264,7 +264,7 @@ export function ComposerControlsBar(props: {
           runtimeModeOptions={compatibleRuntimeModeOptions}
           onRuntimeModeChange={handleRuntimeModeChange}
           onCompareModels={() => {
-            onModelPickerOpenChange(false);
+            modelPickerOpen.setState(false);
             void navigate({ to: "/models", search: { composer: composerKey } });
           }}
         />

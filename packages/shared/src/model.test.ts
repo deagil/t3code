@@ -14,7 +14,6 @@ import {
   pickModelSelection,
   withImplicitFastModeDefault,
   DEFAULT_VARIANT_CHOICE_ID,
-  getProviderOptionCurrentValue,
 } from "./model.ts";
 
 const codexCaps: ModelCapabilities = createModelCapabilities({
