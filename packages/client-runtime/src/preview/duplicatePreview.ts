@@ -2,7 +2,7 @@ import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { PreviewOpenInput, PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 
 /** The URL a duplicate tab should load; blank tabs have none. */
-export function previewSessionUrl(session: PreviewSessionSnapshot): string | null {
+function previewSessionUrl(session: PreviewSessionSnapshot): string | null {
   return session.navStatus._tag === "Idle" ? null : session.navStatus.url;
 }
 

@@ -22,13 +22,3 @@ export const measure = (metric: ModelMetric, figures: MeasuredEffort) =>
     : metric === "speed"
       ? figures.tokensPerSecond
       : figures.costPerTask;
-
-/** Best first. Unmeasured efforts go last: no figure is not a low figure. */
-export function compareByMetric(metric: ModelMetric, left: MeasuredEffort, right: MeasuredEffort) {
-  const leftValue = measure(metric, left);
-  const rightValue = measure(metric, right);
-  if (leftValue === null || rightValue === null) {
-    return Number(leftValue === null) - Number(rightValue === null);
-  }
-  return metric === "cost" ? leftValue - rightValue : rightValue - leftValue;
-}

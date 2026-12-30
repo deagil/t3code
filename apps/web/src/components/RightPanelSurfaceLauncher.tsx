@@ -14,6 +14,7 @@ import {
   type ReactElement,
   useEffect,
   useEffectEvent,
+  useRef,
   useState,
 } from "react";
 
@@ -34,7 +35,7 @@ import {
   LAUNCHER_SHORTCUT_BLOCKING_LAYERS,
   surfaceShortcutActionForKey,
   surfaceShortcutTargetsTypingContext,
-} from "./RightPanelTabs";
+} from "./SeamRightPanelTabs";
 
 const SURFACE_UNAVAILABLE_HINTS = {
   browser: msg("Only available in the desktop app."),
@@ -807,43 +808,47 @@ type SurfaceLauncherAction = ReturnType<typeof useSurfaceLauncherActions>[number
 function SurfaceLauncherGrid(props: {
   availableActions: readonly SurfaceLauncherAction[];
   unavailableActions: readonly SurfaceLauncherAction[];
-  highlightIndex: number;
-  setHighlight: React.Dispatch<React.SetStateAction<number>>;
+  highlight: string | null;
+  setHighlight: (shortcut: string | null) => void;
+  setRow: (shortcut: string, row: HTMLElement | null) => void;
+  rowIndex: (target: EventTarget | null) => number;
   browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   onAddBrowserInProfile: (profileId: string) => void;
   itemRole?: "menuitem";
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const { availableActions, unavailableActions, highlightIndex, setHighlight } = props;
-
-  const isHighlighted = (action: SurfaceLauncherAction) =>
-    highlightIndex !== -1 && availableActions[highlightIndex] === action;
+  const { availableActions, unavailableActions, highlight, setHighlight, setRow, rowIndex } = props;
+  const view = useOwnerWindow();
 
   return (
     <>
       {availableActions.length > 0 ? (
         <div className="grid grid-cols-2 gap-1.5 @xs:grid-cols-3">
           {availableActions.map((action) => {
-            const highlighted = isHighlighted(action);
+            const highlighted = highlight === action.shortcut;
             const tile = (
               <div
                 key={action.label}
                 data-highlighted={highlighted ? "true" : undefined}
                 className="group relative"
-                onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
-                onMouseLeave={() =>
-                  setHighlight((current) =>
-                    current === availableActions.indexOf(action) ? -1 : current,
-                  )
-                }
+                onMouseEnter={() => {
+                  if (rowIndex(view.document.activeElement) === -1) setHighlight(action.shortcut);
+                }}
+                onMouseLeave={() => {
+                  if (rowIndex(view.document.activeElement) === -1) setHighlight(null);
+                }}
               >
                 <button
+                  ref={(row) => setRow(action.shortcut, row)}
                   type="button"
                   role={props.itemRole}
                   aria-keyshortcuts={action.shortcut}
                   onPointerEnter={"onPreload" in action ? action.onPreload : undefined}
-                  onFocus={"onPreload" in action ? action.onPreload : undefined}
+                  onFocus={() => {
+                    setHighlight(action.shortcut);
+                    if ("onPreload" in action) action.onPreload();
+                  }}
                   onClick={action.onClick}
                   className={cn(
                     "relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center transition-[background-color,transform] duration-150 ease-out active:scale-98",
@@ -924,6 +929,7 @@ function SurfaceLauncherGrid(props: {
                 reason={action.disabledReason}
                 trigger={
                   <div
+                    ref={(row) => setRow(action.shortcut, row)}
                     role="button"
                     tabIndex={0}
                     aria-disabled="true"
@@ -943,14 +949,61 @@ function SurfaceLauncherGrid(props: {
   );
 }
 
-export function RightPanelSurfaceLauncher(props: RightPanelSurfaceLauncherProps) {
-  const gt = useGT();
-  const [highlight, setHighlight] = useState(-1);
-  const actions = useSurfaceLauncherActions(props);
+function useLauncherKeyboard(actions: readonly SurfaceLauncherAction[]) {
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const rows = useRef(new Map<string, HTMLElement>());
   const availableActions = actions.filter((action) => action.available);
   const unavailableActions = actions.filter((action) => !action.available);
-  const highlightIndex =
-    availableActions.length === 0 ? -1 : Math.min(highlight, availableActions.length - 1);
+  const rowIndex = (target: EventTarget | null) =>
+    actions.findIndex((action) => rows.current.get(action.shortcut) === target);
+  const setRow = (shortcut: string, row: HTMLElement | null) => {
+    if (row) rows.current.set(shortcut, row);
+    else rows.current.delete(shortcut);
+  };
+
+  const moveHighlight = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return false;
+    if (availableActions.length === 0) return false;
+    const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
+    if (!(forward || event.key === "ArrowUp" || event.key === "ArrowLeft")) return false;
+    const onLauncher = event.target === event.currentTarget;
+    const current = onLauncher
+      ? actions.findIndex((action) => action.shortcut === highlight)
+      : rowIndex(event.target);
+    // Leave the profile trigger and its portaled menu in charge of their own keys.
+    if (current === -1 && !onLauncher) return true;
+    event.preventDefault();
+    const next = forward
+      ? (actions.slice(current + 1).find((action) => action.available) ?? availableActions[0])
+      : (actions.slice(0, Math.max(current, 0)).findLast((action) => action.available) ??
+        availableActions.at(-1));
+    if (next) rows.current.get(next.shortcut)?.focus();
+    return true;
+  };
+
+  return {
+    highlight,
+    setHighlight,
+    availableActions,
+    unavailableActions,
+    rowIndex,
+    setRow,
+    moveHighlight,
+  };
+}
+
+export function RightPanelSurfaceLauncher(props: RightPanelSurfaceLauncherProps) {
+  const gt = useGT();
+  const actions = useSurfaceLauncherActions(props);
+  const {
+    highlight,
+    setHighlight,
+    availableActions,
+    unavailableActions,
+    rowIndex,
+    setRow,
+    moveHighlight,
+  } = useLauncherKeyboard(actions);
 
   // The panel's own window: a thread pop-out's panel must not take the main window's keys.
   const view = useOwnerWindow();
@@ -973,25 +1026,10 @@ export function RightPanelSurfaceLauncher(props: RightPanelSurfaceLauncherProps)
   }, [view]);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (availableActions.length === 0) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-      event.preventDefault();
-      setHighlight((highlightIndex + 1) % availableActions.length);
-      return;
-    }
-    if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      setHighlight(
-        highlightIndex === -1
-          ? availableActions.length - 1
-          : (highlightIndex - 1 + availableActions.length) % availableActions.length,
-      );
-      return;
-    }
+    if (moveHighlight(event)) return;
     if (event.key === "Enter") {
       if (event.target !== event.currentTarget) return;
-      const action = availableActions[highlightIndex];
+      const action = availableActions.find((candidate) => candidate.shortcut === highlight);
       if (!action) return;
       event.preventDefault();
       action.onClick();
@@ -1003,6 +1041,7 @@ export function RightPanelSurfaceLauncher(props: RightPanelSurfaceLauncherProps)
       data-workspace-focus-default
       tabIndex={0}
       onKeyDown={handleKeyDown}
+      onBlur={() => setHighlight(null)}
       role="group"
       aria-label={gt`Open a surface`}
       data-surface-launcher-keys={
@@ -1020,8 +1059,10 @@ export function RightPanelSurfaceLauncher(props: RightPanelSurfaceLauncherProps)
         <SurfaceLauncherGrid
           availableActions={availableActions}
           unavailableActions={unavailableActions}
-          highlightIndex={highlightIndex}
+          highlight={highlight}
           setHighlight={setHighlight}
+          setRow={setRow}
+          rowIndex={rowIndex}
           browserProfiles={props.browserProfiles}
           onAddBrowserInProfile={props.onAddBrowserInProfile}
         />
@@ -1034,12 +1075,16 @@ export function RightPanelSurfacePopoverContent(
   props: RightPanelSurfaceLauncherProps & { onClose: () => void },
 ) {
   const gt = useGT();
-  const [highlight, setHighlight] = useState(-1);
   const actions = useSurfaceLauncherActions(props, props.onClose);
-  const availableActions = actions.filter((action) => action.available);
-  const unavailableActions = actions.filter((action) => !action.available);
-  const highlightIndex =
-    availableActions.length === 0 ? -1 : Math.min(highlight, availableActions.length - 1);
+  const {
+    highlight,
+    setHighlight,
+    availableActions,
+    unavailableActions,
+    rowIndex,
+    setRow,
+    moveHighlight,
+  } = useLauncherKeyboard(actions);
 
   const handleKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const shortcutAction = surfaceShortcutActionForKey(availableActions, event.nativeEvent);
@@ -1049,24 +1094,9 @@ export function RightPanelSurfacePopoverContent(
       shortcutAction.onClick();
       return;
     }
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (availableActions.length === 0) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-      event.preventDefault();
-      setHighlight((highlightIndex + 1) % availableActions.length);
-      return;
-    }
-    if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      setHighlight(
-        highlightIndex === -1
-          ? availableActions.length - 1
-          : (highlightIndex - 1 + availableActions.length) % availableActions.length,
-      );
-      return;
-    }
+    if (moveHighlight(event)) return;
     if (event.key === "Enter" && event.target === event.currentTarget) {
-      const action = availableActions[highlightIndex];
+      const action = availableActions.find((candidate) => candidate.shortcut === highlight);
       if (!action) return;
       event.preventDefault();
       action.onClick();
@@ -1084,8 +1114,10 @@ export function RightPanelSurfacePopoverContent(
       <SurfaceLauncherGrid
         availableActions={availableActions}
         unavailableActions={unavailableActions}
-        highlightIndex={highlightIndex}
+        highlight={highlight}
         setHighlight={setHighlight}
+        setRow={setRow}
+        rowIndex={rowIndex}
         browserProfiles={props.browserProfiles}
         onAddBrowserInProfile={(profileId) => {
           props.onClose();

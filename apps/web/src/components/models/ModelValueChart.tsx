@@ -215,6 +215,10 @@ export function ModelValueChart({
                 ))
               : null}
           </svg>
+        ) : width > 0 ? (
+          <p className="flex h-full items-center text-sm text-muted-foreground">
+            <T>The chart is unavailable until a model has both a score and a price.</T>
+          </p>
         ) : null}
         {hover && hoveredSeries && hoveredPoint ? (
           <div

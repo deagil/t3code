@@ -33,7 +33,6 @@ export function UsageActivityCard({
   readonly loading: boolean;
   readonly formatValue: (value: number) => string;
 }) {
-  const gt = useGT();
   const locale = useLocale();
   const grid = buildActivityGrid(todayKey, daily);
   const sinceDate = new Intl.DateTimeFormat(locale, {
@@ -71,7 +70,6 @@ export function UsageActivityCard({
           days={grid.days}
           activeDayCount={grid.activeDayCount}
           formatValue={formatValue}
-          gt={gt}
           locale={locale}
         />
       </div>
@@ -83,15 +81,14 @@ function ActivityGrid({
   days,
   activeDayCount,
   formatValue,
-  gt,
   locale,
 }: {
   readonly days: readonly ActivityDay[];
   readonly activeDayCount: number;
   readonly formatValue: (value: number) => string;
-  readonly gt: ReturnType<typeof useGT>;
   readonly locale: string;
 }) {
+  const gt = useGT();
   const weeks = days.length / 7;
   const monthFormat = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
   const dayFormat = new Intl.DateTimeFormat(locale, {

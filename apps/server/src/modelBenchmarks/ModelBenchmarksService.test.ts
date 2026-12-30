@@ -14,8 +14,13 @@ import * as ModelBenchmarksService from "./ModelBenchmarksService.ts";
 const row = (slug: string, intelligence: number) => ({
   slug,
   model_creator: { slug: "anthropic" },
-  evaluations: { artificial_analysis_intelligence_index: String(intelligence) },
-  median_output_tokens_per_second: 0,
+  evaluations: {
+    artificial_analysis_intelligence_index: String(intelligence),
+    artificial_analysis_coding_index: null,
+    artificial_analysis_agentic_index: null,
+  },
+  performance: { median_output_tokens_per_second: null },
+  performance_v3: { mean_output_tokens_per_second: 84 },
   artificial_analysis_intelligence_index_cost: { cost_per_task: { total_cost: 1.5 } },
 });
 
@@ -57,6 +62,7 @@ it.effect("reads every page, and keeps the last figures when the feed fails late
         effort: "high",
         intelligence: 55,
         costPerTask: 1.5,
+        tokensPerSecond: 84,
       },
       {
         creator: "anthropic",
@@ -64,6 +70,7 @@ it.effect("reads every page, and keeps the last figures when the feed fails late
         effort: "default",
         intelligence: 40,
         costPerTask: 1.5,
+        tokensPerSecond: 84,
       },
     ]);
 

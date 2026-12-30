@@ -51,6 +51,7 @@ export function ThreadProcessesPanel(props: ThreadProcesses) {
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-medium wrap-anywhere">{commandAsTitle ? null : title}</span>
               <BackgroundWorkStatus
+                environmentId={props.environmentId}
                 label={gt({ context: "status of background work" })`Running`}
                 timing={
                   item?.startedAt

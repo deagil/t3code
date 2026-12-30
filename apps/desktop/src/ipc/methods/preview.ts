@@ -525,7 +525,7 @@ export const captureScreenshot = DesktopIpc.makeIpcMethod({
   }),
 });
 
-export const captureScreenshotPng = DesktopIpc.makeIpcMethod({
+const captureScreenshotPng = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PREVIEW_CAPTURE_SCREENSHOT_PNG_CHANNEL,
   payload: DesktopPreviewTabInputSchema,
   result: Schema.Union([Schema.Uint8Array, PreviewCaptureFailure]),

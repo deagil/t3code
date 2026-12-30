@@ -9,7 +9,7 @@ import {
 } from "@t3tools/client-runtime/pull-request-list-merge";
 import { matchesPullRequestQuery } from "@t3tools/shared/pullRequestComposerTrigger";
 
-import type { PullRequestTabStatusSeed } from "~/components/RightPanelTabs";
+import type { PullRequestTabStatusSeed } from "~/components/rightPanelTabBar";
 import { pullRequestSurfaceId } from "~/rightPanelStore";
 import {
   filterPullRequestsByInvolvement,
