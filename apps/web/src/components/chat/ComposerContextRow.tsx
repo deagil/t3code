@@ -36,3 +36,16 @@ export function ComposerContextChangesChip(props: {
     </ComposerSurface.Chip>
   );
 }
+
+export function ComposerContextProcessesChip(props: {
+  readonly count: number;
+  readonly onOpen: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <ComposerSurface.Chip onClick={props.onOpen}>
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
+      <span className="tabular-nums">{gt`${{ count: props.count }} running`}</span>
+    </ComposerSurface.Chip>
+  );
+}

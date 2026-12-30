@@ -124,7 +124,9 @@ function RestoreBranchHarness(props: {
     runtimeMode: "full-access" as never,
     isWorking: false,
     runIsLive: false,
-    pendingBackgroundTasks: [{ taskId: "background-command", kind: "command" }] as never,
+    pendingBackgroundTasks: [
+      { taskId: "background-command", kind: "command", awaited: true },
+    ] as never,
     turnItems: [],
     activePendingApproval: null as never,
     activePendingUserInput: null as never,

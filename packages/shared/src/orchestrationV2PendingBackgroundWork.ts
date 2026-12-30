@@ -97,6 +97,16 @@ export function backgroundWorkHoldsCompletion(
   );
 }
 
+/** Work left running that nothing is waiting on, such as a dev server or its watcher. */
+export function isBackgroundProcessTask(task: PendingBackgroundWorkTask): boolean {
+  return (
+    task.kind !== "subagent" &&
+    task.needsUserAction !== true &&
+    !isPullRequestWatchTask(task) &&
+    !backgroundWorkHoldsCompletion([task])
+  );
+}
+
 /** The agent waits on work only a person can finish, such as a sign-in link, so the thread asks for input. */
 export function backgroundWorkNeedsUserAction(
   tasks: ReadonlyArray<Pick<PendingBackgroundWorkTask, "needsUserAction">>,

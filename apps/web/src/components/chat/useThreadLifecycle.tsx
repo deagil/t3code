@@ -78,7 +78,9 @@ import {
   ThreadStatusLine,
 } from "./ThreadStatusLine";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { isBackgroundProcessTask } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { readEnvironmentScope } from "../../state/session";
+import type { ThreadProcesses } from "./ThreadProcessesPanel";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   threadTriagePermitted,
@@ -706,7 +708,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         {
           environmentId,
           threadId: activeThread.id,
-          tasks: activeBackgroundTasks,
+          // Processes nothing waits on have their own chip and panel.
+          tasks: activeBackgroundTasks.filter((task) => !isBackgroundProcessTask(task)),
           turnItems,
           locale,
           // Interrupt stops the active run first, not this work; the composer owns that Stop.
@@ -717,6 +720,18 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         },
         messages,
       )
+    : null;
+  const processTasks = activeBackgroundTasks.filter(isBackgroundProcessTask);
+  const backgroundProcesses: ThreadProcesses | null = activeThread
+    ? {
+        environmentId,
+        threadId: activeThread.id,
+        tasks: processTasks,
+        turnItems,
+        stopDisabled: runIsLive || !canOperateThread || isStoppingBackgroundWork,
+        stopping: isStoppingBackgroundWork,
+        onStop: () => void handleStopBackgroundWorkStable(),
+      }
     : null;
   const snoozedUntil = activeThreadShell?.snoozedUntil ?? null;
   const settledAt = activeThreadShell?.settledAt ?? null;
@@ -865,6 +880,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     workNow: runStop?.state === "stopping" ? runStopNow : (backgroundWorkNow?.background ?? null),
     childInputNow,
     goalNow,
+    backgroundProcesses,
     handleSwitchCheckoutToThread,
     handleSwitchCheckoutToThreadStable,
     isRestoringThreadBranch,

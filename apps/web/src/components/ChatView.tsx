@@ -443,7 +443,11 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
-import { ComposerContextChangesChip, ComposerContextRow } from "./chat/ComposerContextRow";
+import {
+  ComposerContextChangesChip,
+  ComposerContextProcessesChip,
+  ComposerContextRow,
+} from "./chat/ComposerContextRow";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
@@ -2977,6 +2981,7 @@ export default function ChatView(props: ChatViewProps) {
     activeBranchMismatchKey,
     attentionNow,
     workNow,
+    backgroundProcesses,
     childInputNow,
     goalNow,
     handleSwitchCheckoutToThread,
@@ -3967,6 +3972,11 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
+  // Unlike Changes, the chip stays while the agent works: that is when processes start.
+  const processCount = backgroundProcesses?.tasks.length ?? 0;
+  const openProcessesPanel = () => {
+    if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "processes");
+  };
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
   const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   // The queue control is mounted for every server thread but joins the footer only while it shows
@@ -4098,6 +4108,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const rightPanelContent = activeThreadRef ? (
     <ThreadRightPanelSurfaceContent
+      processes={backgroundProcesses}
       surface={renderedRightPanelSurface}
       surfaces={renderedRightPanelSurfaces}
       activeSurfaceId={activeRightPanelSurface?.id ?? null}
@@ -4525,12 +4536,20 @@ export default function ChatView(props: ChatViewProps) {
                       threadRef={activeThreadRef}
                       onOpenThread={onOpenRelatedThreadStable}
                     />
-                    {showComposerContextRow && composerChanges !== null && diffAvailable ? (
+                    {showComposerContextRow || processCount > 0 ? (
                       <ComposerContextRow>
-                        <ComposerContextChangesChip
-                          changes={composerChanges}
-                          onOpen={openChangesFromThreadPanelStable}
-                        />
+                        {showComposerContextRow && composerChanges !== null && diffAvailable ? (
+                          <ComposerContextChangesChip
+                            changes={composerChanges}
+                            onOpen={openChangesFromThreadPanelStable}
+                          />
+                        ) : null}
+                        {processCount > 0 ? (
+                          <ComposerContextProcessesChip
+                            count={processCount}
+                            onOpen={openProcessesPanel}
+                          />
+                        ) : null}
                       </ComposerContextRow>
                     ) : null}
                     <div className="relative">
