@@ -12,7 +12,6 @@ import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { memo, use, useLayoutEffect, useState, type ReactNode } from "react";
 import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
-import ChatMarkdown from "../ChatMarkdown";
 import { ChevronDownIcon, ChevronRightIcon, Minimize2Icon, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import {
@@ -33,6 +32,7 @@ import { toolKindOf, toolKindsOf } from "./toolBatches";
 import { ToolTiles } from "./ToolTiles";
 import { useHeldValue } from "./useHeldValue";
 import { WorkActivityFeed } from "./TimelineWorkActivity";
+import { visibleAssistantText } from "./thoughtSections";
 import {
   LIVE_LABEL_HOLD_MS,
   LONG_RUNNING_STEP_MS,
@@ -84,7 +84,9 @@ export const WorkGroupSection = memo(function WorkGroupSection({
     );
   }
 
-  const rowEntries = nonEmptyEntries.filter((entry) => entry.itemType !== "reasoning");
+  const rowEntries = nonEmptyEntries.filter(
+    (entry) => entry.itemType !== "reasoning" && entry.itemType !== "todo_list",
+  );
   if (rowEntries.length === 0) return null;
   return (
     <section aria-label={gt`Activity`}>
@@ -488,18 +490,15 @@ function LiveActivityContent({
 
 /** What the agent last said, as ordinary text under the live line. */
 function LiveMessage({ message }: { message: ChainNote["message"] }) {
-  const ctx = use(TimelineRowCtx);
+  const line = visibleAssistantText(message.text)
+    .split("\n")
+    .find((part) => part.trim() !== "")
+    ?.trim();
+  if (!line) return null;
   return (
-    <div className="py-1" data-live-message>
-      <ChatMarkdown
-        text={message.text}
-        cwd={ctx.markdownCwd}
-        threadRef={ctx.threadRef ?? undefined}
-        skills={ctx.skills}
-        onImageExpand={ctx.onImageExpand}
-        lineBreaks
-      />
-    </div>
+    <p className="truncate py-1 text-sm text-muted-foreground" data-live-message>
+      {line}
+    </p>
   );
 }
 
@@ -524,10 +523,19 @@ export function LiveWorkEntryTimelineRow({
     row.entry.itemType === "reasoning"
       ? (workEntryHeading(row.entry) ?? (row.active ? gt`Thinking` : gt`Thought`))
       : label;
-  const heading = intent?.heading || thinkingFallback;
+  const heading = row.writingReply ? gt`Writing the reply` : intent?.heading || thinkingFallback;
   const kinds = toolKindsOf(row.groupedEntries);
   const showTiles = kinds.some((kind) => kind !== "other");
-  const heldHeading = useHeldValue(heading, intent?.key ?? heading, LIVE_LABEL_HOLD_MS);
+  const heldHeading = useHeldValue(
+    heading,
+    row.writingReply ? "writing-reply" : (intent?.key ?? heading),
+    LIVE_LABEL_HOLD_MS,
+  );
+  const shownHeading =
+    row.writingReply ||
+    (intent !== undefined && (heldHeading === gt`Thinking` || heldHeading === gt`Thought`))
+      ? heading
+      : heldHeading;
   const lifted = row.active ? toolKindOf(row.entry) : null;
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
 
@@ -539,14 +547,14 @@ export function LiveWorkEntryTimelineRow({
           "group/live-work flex w-full max-w-full cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
           "min-h-6 flex-col items-start",
         )}
-        aria-label={failed ? gt`${{ label: heldHeading }}, tool call failed` : undefined}
+        aria-label={failed ? gt`${{ label: shownHeading }}, tool call failed` : undefined}
         aria-expanded={row.expanded}
         onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
       >
         <WithElapsed tiles={showTiles && <ToolTiles kinds={kinds} lifted={lifted} live />}>
           <span className="flex min-w-0 items-center gap-1">
             <LiveActivityRow
-              label={heldHeading}
+              label={shownHeading}
               iconName={showTiles ? undefined : workEntryIconName(row.entry)}
               toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon ?? serverIcon}
               failed={failed}

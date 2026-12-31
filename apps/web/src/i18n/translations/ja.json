@@ -5496,10 +5496,6 @@
   "a2aaca7ff8310186": "チャットを開く",
   "3a02a2fef4bc8115": "アクティビティ",
   "44b121bc3b62abdc": "作業レポート",
-  "a7bda5b74327cc28": [["count", "plural", { "one": ["他 ", ["count"], " ファイル"], "other": ["他 ", ["count"], " ファイル"] }]],
-  "5a584eac4f03dcff": [["count", "plural", { "one": ["他 ", ["count"], " 件の検索"], "other": ["他 ", ["count"], " 件の検索"] }]],
-  "72c60de6200d05fd": [["count", "plural", { "one": ["他 ", ["count"], " 件のコマンド"], "other": ["他 ", ["count"], " 件のコマンド"] }]],
-  "c36c0b68d4e02e87": [["count", "plural", { "one": ["他 ", ["count"], " 件"], "other": ["他 ", ["count"], " 件"] }]],
   "4938dad2120bb082": "と",
   "56391a1b6cf491de": "編集中",
   "4f2eea92d1368cf3": "編集済み",
@@ -13514,5 +13510,7 @@
   "8e46f2db561d049c": "Working with the pull request",
   "4f6e7d0207d8d953": "Opening a thread",
   "693e86878f170086": "Checking a device",
-  "a8ae749bbfaf1fcf": "Working through the next step"
+  "a8ae749bbfaf1fcf": "Working through the next step",
+  "5ac770360f34f528": "Writing the reply",
+  "f1e1dc74eb233c16": "Plan"
 }

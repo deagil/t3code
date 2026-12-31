@@ -4924,10 +4924,6 @@
   "a2aaca7ff8310186": "Open chat",
   "3a02a2fef4bc8115": "Activity",
   "44b121bc3b62abdc": "Work report",
-  "a7bda5b74327cc28": [["count", "plural", { "one": [["count"], " more file"], "other": [["count"], " more files"] }]],
-  "5a584eac4f03dcff": [["count", "plural", { "one": [["count"], " more search"], "other": [["count"], " more searches"] }]],
-  "72c60de6200d05fd": [["count", "plural", { "one": [["count"], " more command"], "other": [["count"], " more commands"] }]],
-  "c36c0b68d4e02e87": [["count", "plural", { "one": [["count"], " more"], "other": [["count"], " more"] }]],
   "4938dad2120bb082": "and",
   "56391a1b6cf491de": "Editing",
   "4f2eea92d1368cf3": "Edited",
@@ -12904,5 +12900,7 @@
   "8e46f2db561d049c": "Working with the pull request",
   "4f6e7d0207d8d953": "Opening a thread",
   "693e86878f170086": "Checking a device",
-  "a8ae749bbfaf1fcf": "Working through the next step"
+  "a8ae749bbfaf1fcf": "Working through the next step",
+  "5ac770360f34f528": "Writing the reply",
+  "f1e1dc74eb233c16": "Plan"
 }

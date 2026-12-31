@@ -215,7 +215,7 @@ function intentFamily(entry: WorkLogEntry): IntentFamily {
 function familyRuns(entries: ReadonlyArray<WorkLogEntry>): WorkLogEntry[][] {
   const runs: WorkLogEntry[][] = [];
   for (const entry of entries) {
-    if (entry.itemType === "reasoning") continue;
+    if (entry.itemType === "reasoning" || entry.itemType === "todo_list") continue;
     const last = runs.at(-1);
     if (last && intentFamily(last[0]!) === intentFamily(entry)) last.push(entry);
     else runs.push([entry]);
@@ -327,15 +327,40 @@ export function liveIntentGroup(
   notes: ReadonlyArray<WorkActivityNote> = [],
   resolve: M = mSource,
 ): WorkActivityGroup | undefined {
-  return workActivitySteps(entries, notes, resolve).findLast(
+  const group = workActivitySteps(entries, notes, resolve).findLast(
     (step): step is Extract<WorkActivityStep, { kind: "group" }> => step.kind === "group",
   )?.group;
+  const plan = currentPlanItem(entries);
+  if (!plan) return group;
+  const thought = entries.some((entry) => workEntryHeading(entry) === group?.heading);
+  if (group && thought) return group;
+  return {
+    key: group?.key ?? "plan",
+    heading: plan,
+    entries: group?.entries ?? [],
+  };
+}
+
+/** The in-progress step of the latest plan, when the agent is on one. */
+export function currentPlanItem(entries: ReadonlyArray<WorkLogEntry>): string | undefined {
+  const plan = latestPlan(entries);
+  return plan?.steps.find((step) => step.status === "running")?.text;
+}
+
+export function latestPlan(
+  entries: ReadonlyArray<WorkLogEntry>,
+): Extract<NonNullable<WorkLogEntry["structuredPayload"]>, { type: "todo_list" }> | undefined {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const payload = entries[index]?.structuredPayload;
+    if (payload?.type === "todo_list") return payload;
+  }
+  return undefined;
 }
 
 export function condensedToolRuns(entries: ReadonlyArray<WorkLogEntry>): CondensedToolRun[] {
   const runs: CondensedToolRun[] = [];
   for (const entry of entries) {
-    if (entry.itemType === "reasoning") continue;
+    if (entry.itemType === "reasoning" || entry.itemType === "todo_list") continue;
     const action = toolGroupAction(entry);
     const last = runs.at(-1);
     if (last && last.action === action) last.entries.push(entry);
@@ -344,14 +369,7 @@ export function condensedToolRuns(entries: ReadonlyArray<WorkLogEntry>): Condens
   return runs;
 }
 
-export function condensedRunTargets(
-  run: CondensedToolRun,
-  workspaceRoot?: string,
-): {
-  names: string[];
-  more: number;
-  moreNoun: "file" | "search" | "command" | "item";
-} {
+export function condensedRunTargetList(run: CondensedToolRun, workspaceRoot?: string): string[] {
   const names: string[] = [];
   for (const entry of run.entries) {
     if (run.action === "edit" || run.action === "read") {
@@ -374,7 +392,18 @@ export function condensedRunTargets(
       if (fallback) names.push(fallback);
     }
   }
-  const unique = [...new Set(names.filter(Boolean))];
+  return [...new Set(names.filter(Boolean))];
+}
+
+export function condensedRunTargets(
+  run: CondensedToolRun,
+  workspaceRoot?: string,
+): {
+  names: string[];
+  more: number;
+  moreNoun: "file" | "search" | "command" | "item";
+} {
+  const unique = condensedRunTargetList(run, workspaceRoot);
   if (unique.length <= 4) return { names: unique, more: 0, moreNoun: moreNoun(run.action) };
   return { names: unique.slice(0, 2), more: unique.length - 2, moreNoun: moreNoun(run.action) };
 }

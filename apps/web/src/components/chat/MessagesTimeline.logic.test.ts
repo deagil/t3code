@@ -794,6 +794,105 @@ describe("deriveMessagesTimelineRows", () => {
     expect(streamingReply.some((row) => row.kind === "thinking")).toBe(false);
   });
 
+  it("hides a plan row and a thinking message, and marks the streaming reply", () => {
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: [
+        {
+          id: "user-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:00Z",
+          message: {
+            id: "user" as never,
+            role: "user",
+            text: "Add clamp",
+            runId: "turn-1" as never,
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: "2026-01-01T00:00:00Z",
+            streaming: false,
+          },
+        },
+        {
+          id: "plan-entry",
+          kind: "work",
+          createdAt: "2026-01-01T00:00:01Z",
+          entry: {
+            id: "plan",
+            createdAt: "2026-01-01T00:00:01Z",
+            runId: "turn-1" as never,
+            label: "Tasks 0/1 · Add a clamp helper",
+            tone: "info",
+            itemType: "todo_list",
+            structuredPayload: {
+              type: "todo_list",
+              steps: [{ id: "1", text: "Add a clamp helper", status: "completed" }],
+            } as never,
+          },
+        },
+        {
+          id: "read-entry",
+          kind: "work",
+          createdAt: "2026-01-01T00:00:02Z",
+          entry: {
+            id: "read",
+            createdAt: "2026-01-01T00:00:02Z",
+            runId: "turn-1" as never,
+            label: "Read package.json",
+            requestKind: "file-read",
+            tone: "tool",
+            toolLifecycleStatus: "completed",
+          },
+        },
+        {
+          id: "thinking-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:03Z",
+          message: {
+            id: "thinking" as never,
+            role: "assistant",
+            text: "<think>Need a helper.</think>",
+            runId: "turn-1" as never,
+            createdAt: "2026-01-01T00:00:03Z",
+            updatedAt: "2026-01-01T00:00:03Z",
+            streaming: false,
+          },
+        },
+        {
+          id: "reply-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:04Z",
+          message: {
+            id: "reply" as never,
+            role: "assistant",
+            text: "Added clamp.",
+            runId: "turn-1" as never,
+            createdAt: "2026-01-01T00:00:04Z",
+            updatedAt: "2026-01-01T00:00:05Z",
+            streaming: true,
+          },
+        },
+      ],
+      latestRun: {
+        runId: "turn-1" as never,
+        status: "running",
+        startedAt: "2026-01-01T00:00:00Z",
+        completedAt: null,
+      },
+      isWorking: true,
+      activeTurnStartedAt: "2026-01-01T00:00:00Z",
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+
+    expect(
+      rows.some((row) => row.kind === "work" && row.groupedEntries[0]?.itemType === "todo_list"),
+    ).toBe(false);
+    expect(rows.some((row) => row.id === "thinking-entry")).toBe(false);
+    expect(rows.find((row) => row.kind === "work-live")).toMatchObject({
+      writingReply: true,
+      groupedEntries: [{ id: "plan" }, { id: "read" }],
+    });
+  });
+
   it("keeps an actually running tool in the shared activity row", () => {
     const rows = deriveMessagesTimelineRows({
       timelineEntries: [

@@ -5443,10 +5443,6 @@
   "a2aaca7ff8310186": "Ouvrir la discussion",
   "3a02a2fef4bc8115": "Activité",
   "44b121bc3b62abdc": "Rapport de travail",
-  "a7bda5b74327cc28": [["count", "plural", { "one": [["count"], " fichier de plus"], "other": [["count"], " fichiers de plus"] }]],
-  "5a584eac4f03dcff": [["count", "plural", { "one": [["count"], " recherche de plus"], "other": [["count"], " recherches de plus"] }]],
-  "72c60de6200d05fd": [["count", "plural", { "one": [["count"], " commande de plus"], "other": [["count"], " commandes de plus"] }]],
-  "c36c0b68d4e02e87": [["count", "plural", { "one": [["count"], " de plus"], "other": [["count"], " de plus"] }]],
   "4938dad2120bb082": "et",
   "56391a1b6cf491de": "Modification",
   "4f2eea92d1368cf3": "Modifié",
@@ -13491,5 +13487,7 @@
   "8e46f2db561d049c": "Working with the pull request",
   "4f6e7d0207d8d953": "Opening a thread",
   "693e86878f170086": "Checking a device",
-  "a8ae749bbfaf1fcf": "Working through the next step"
+  "a8ae749bbfaf1fcf": "Working through the next step",
+  "5ac770360f34f528": "Writing the reply",
+  "f1e1dc74eb233c16": "Plan"
 }

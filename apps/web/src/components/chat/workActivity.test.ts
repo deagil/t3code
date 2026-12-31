@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { WorkLogEntry } from "../../session-logic";
 import {
   condensedRunTargets,
+  condensedRunTargetList,
   condensedToolRuns,
   liveIntentGroup,
   shortCommandTarget,
@@ -235,6 +236,56 @@ describe("workActivity", () => {
       kind: "group",
       group: { heading: "Fixing the token expiry" },
     });
+  });
+
+  it("uses the in-progress plan item as the live heading and keeps the plan out of feed rows", () => {
+    const plan = tool("plan", {
+      itemType: "todo_list",
+      structuredPayload: {
+        type: "todo_list",
+        steps: [
+          { id: "1", text: "Read the package manifest", status: "completed" },
+          { id: "2", text: "Add a clamp helper", status: "running" },
+        ],
+      } as never,
+    });
+    const read = tool("read", {
+      itemType: "dynamic_tool",
+      requestKind: "file-read",
+      toolData: { path: "package.json" },
+    });
+    expect(liveIntentGroup([plan, read])?.heading).toBe("Add a clamp helper");
+    expect(
+      workActivitySteps([plan, read]).flatMap((step) =>
+        step.kind === "group" ? step.group.entries.map((entry) => entry.id) : [],
+      ),
+    ).toEqual(["read"]);
+    expect(
+      condensedToolRuns([plan, read]).flatMap((run) => run.entries.map((entry) => entry.id)),
+    ).toEqual(["read"]);
+  });
+
+  it("lists every condensed target when the collapsed row keeps a remainder", () => {
+    const runs = condensedToolRuns(
+      ["a", "b", "c", "d", "e"].map((name) =>
+        tool(name, {
+          itemType: "file_change",
+          requestKind: "file-change",
+          changedFiles: [`src/${name}.ts`],
+        }),
+      ),
+    );
+    expect(condensedRunTargets(runs[0]!)).toMatchObject({
+      names: ["src/a.ts", "src/b.ts"],
+      more: 3,
+    });
+    expect(condensedRunTargetList(runs[0]!)).toEqual([
+      "src/a.ts",
+      "src/b.ts",
+      "src/c.ts",
+      "src/d.ts",
+      "src/e.ts",
+    ]);
   });
 
   it("counts chip lines from a stored diff when the wire omitted the totals", () => {

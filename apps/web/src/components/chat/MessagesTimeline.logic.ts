@@ -97,7 +97,7 @@ import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcp
 import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { finishedWorkLabel } from "@t3tools/client-runtime/work-log/finished-work-label";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
-import { thoughtHeading } from "./thoughtSections";
+import { assistantTextIsThinking, visibleAssistantText } from "./thoughtSections";
 import type { MessageResolver } from "../../i18n/messages";
 import { collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import {
@@ -660,6 +660,8 @@ type MessagesTimelineRowContent =
       active: boolean;
       /** The turn's start, when this row carries its elapsed time. */
       startedAt?: string;
+      /** The final reply is streaming, so the collapsed line says so. */
+      writingReply?: boolean;
     }
   | {
       kind: "working";
@@ -1928,13 +1930,13 @@ export function liveAnswerPreview(entries: ReadonlyArray<TimelineEntry>): string
   for (let index = entries.length - 1; index > boundary; index -= 1) {
     const entry = entries[index]!;
     if (entry.kind === "message" && entry.message.role === "assistant") {
-      const line = liveThoughtLine(entry.message.text);
+      if (assistantTextIsThinking(entry.message.text)) continue;
+      const line = liveThoughtLine(visibleAssistantText(entry.message.text));
       if (line !== "") return line;
       continue;
     }
     if (entry.kind === "work" && entry.entry.itemType === "reasoning") {
-      const heading = thoughtHeading(entry.entry.detail)?.trim();
-      if (heading) return heading;
+      continue;
     }
   }
   return null;
@@ -2325,7 +2327,6 @@ export function deriveMessagesTimelineRows(
     entry.itemType === "system_notice" ||
     (entry.itemType === "error" && entry.toolLifecycleStatus === "failed") ||
     isStandaloneNotification(entry) ||
-    entry.itemType === "todo_list" ||
     entry.questionAnswer !== undefined ||
     isPendingApproval(entry);
 
@@ -2334,6 +2335,8 @@ export function deriveMessagesTimelineRows(
   const liveNoteEntryIds: string[] = [];
   // A message with no call after it yet may be the answer, so it reads as a reply.
   let replyFollows = false;
+  let replyStreaming = false;
+  let replyPhase: "commentary" | "partial_answer" | "final_answer" | undefined;
   if (
     input.isWorking &&
     workingAgents?.expanded !== false &&
@@ -2346,9 +2349,16 @@ export function deriveMessagesTimelineRows(
         if (entry.message.role === "user") break;
         if (!runIdIsActiveResponse(entry.message.runId) || foldsByAnchorEntryId.has(entry.id))
           continue;
+        if (entry.message.role === "assistant" && assistantTextIsThinking(entry.message.text))
+          continue;
         const next = activeToolEntries.at(-1);
         if (next === undefined) {
           replyFollows = true;
+          replyStreaming = entry.message.streaming;
+          replyPhase =
+            entry.projectedItem?.item.type === "assistant_message"
+              ? entry.projectedItem.item.phase
+              : undefined;
         } else if (isChainableMessage(entry.message)) {
           liveNotes.unshift({ beforeEntryId: next.id, message: entry.message });
           liveNoteEntryIds.push(entry.id);
@@ -2402,6 +2412,18 @@ export function deriveMessagesTimelineRows(
     latestVisibleToolEntry.entry.toolLifecycleStatus !== "declined" &&
     workEntryDisplayIndicatesToolFailure(latestVisibleToolEntry.entry);
 
+  const latestPlan = visibleActiveToolEntries.findLast(
+    (entry) => entry.entry.structuredPayload?.type === "todo_list",
+  )?.entry.structuredPayload;
+  const planStillRunning =
+    latestPlan?.type === "todo_list" && latestPlan.steps.some((step) => step.status === "running");
+  // A mid-turn message can stream before the next call. The final reply is the one
+  // marked final, or an unmarked message once the plan is no longer in progress.
+  const writingReply =
+    replyStreaming &&
+    replyPhase !== "commentary" &&
+    replyPhase !== "partial_answer" &&
+    (replyPhase === "final_answer" || !planStillRunning);
   const latestMessage = replyFollows ? undefined : liveNotes.at(-1)?.message;
   const liveNoteFields = liveNotes.length > 0 ? { notes: liveNotes } : {};
   const activeWorkPlacementEntryId = latestVisibleToolEntry?.id;
@@ -2420,7 +2442,8 @@ export function deriveMessagesTimelineRows(
             groupedEntries: visibleActiveToolEntries.map((entry) => entry.entry),
             groupId,
             expanded: input.expandedWorkGroupIds?.has(groupId) ?? false,
-            active: latestToolKeepsActivityLive,
+            active: latestToolKeepsActivityLive || writingReply,
+            ...(writingReply ? { writingReply: true as const } : {}),
             ...(latestMessage ? { message: latestMessage } : {}),
             ...liveNoteFields,
           };
@@ -2589,6 +2612,14 @@ export function deriveMessagesTimelineRows(
         continue;
       }
       if (collapsedEntryIds.has(entry.id) || collapsedSupersededEntryIds.has(entry.id)) continue;
+      if (
+        entry.kind === "message" &&
+        entry.message.role === "assistant" &&
+        assistantTextIsThinking(entry.message.text)
+      ) {
+        ids.push(entry.id);
+        continue;
+      }
       if (entry.kind === "message" && isChainableMessage(entry.message)) {
         ids.push(entry.id);
         waiting.push(entry.message);
@@ -2800,7 +2831,6 @@ export function deriveMessagesTimelineRows(
         timelineEntry.entry.sourceActivityKind === "runtime.error" ||
         timelineEntry.entry.itemType === "system_notice" ||
         isStandaloneNotification(timelineEntry.entry) ||
-        timelineEntry.entry.itemType === "todo_list" ||
         timelineEntry.entry.questionAnswer !== undefined
       ) {
         nextRows.push({
@@ -2829,7 +2859,6 @@ export function deriveMessagesTimelineRows(
             nextEntry.entry.sourceActivityKind === "runtime.error" ||
             nextEntry.entry.itemType === "system_notice" ||
             isStandaloneNotification(nextEntry.entry) ||
-            nextEntry.entry.itemType === "todo_list" ||
             nextEntry.entry.questionAnswer !== undefined ||
             isPendingApproval(nextEntry.entry) ||
             activeWorkEntryIds.has(nextEntry.id) ||
@@ -3084,6 +3113,13 @@ export function deriveMessagesTimelineRows(
         });
         lastCompactionRunId = compactionRunId;
       }
+      continue;
+    }
+
+    if (
+      timelineEntry.message.role === "assistant" &&
+      assistantTextIsThinking(timelineEntry.message.text)
+    ) {
       continue;
     }
 
@@ -3725,6 +3761,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupId === bw.groupId &&
         a.expanded === bw.expanded &&
         a.active === bw.active &&
+        a.writingReply === bw.writingReply &&
         a.startedAt === bw.startedAt &&
         Equal.equals(a.entry, bw.entry) &&
         sameChainNotes(a.notes, bw.notes) &&
