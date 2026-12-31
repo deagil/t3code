@@ -40,6 +40,7 @@ import {
   THEME_FILE_VERSION,
   type ThemeFile,
 } from "@t3tools/shared/themeFile";
+import { CARET_SWATCH_THEMES } from "@t3tools/shared/caretThemePalettes";
 import {
   BUILT_IN_THEMES,
   EMBER_THEME,
@@ -73,6 +74,7 @@ import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 
+export { CARET_SWATCH_THEMES } from "@t3tools/shared/caretThemePalettes";
 export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
 export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
 export {
@@ -465,14 +467,8 @@ function legacyThemeMode(theme: ThemePreference): ThemeAppearance | null {
 // Roles where index.css visibly differs from the shared palette mobile uses: the message
 // bubbles, and the true black dark canvas, chrome, toolbar and terminal.
 const STANDARD_WEB_PAINTED_COLORS: Record<ThemeAppearance, Partial<ThemeColors>> = {
-  light: { messageSurface: "#ebebed" },
-  dark: {
-    canvas: "#000000",
-    chrome: "#000000",
-    toolbar: "#000000",
-    terminalBackground: "#000000",
-    messageSurface: "#1e1e1e",
-  },
+  light: {},
+  dark: {},
 };
 
 /** Close to what index.css paints with no theme selected; other roles, like muted text, differ. */
@@ -542,7 +538,10 @@ function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void
   }
 }
 
-const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES;
+const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = [
+  ...CARET_SWATCH_THEMES,
+  ...BUILT_IN_THEMES,
+];
 
 export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | null {
   const themeId = themeIdFromPreference(theme);

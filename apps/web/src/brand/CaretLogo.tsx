@@ -1,4 +1,4 @@
-import type { ImgHTMLAttributes } from "react";
+import type { HTMLAttributes, ImgHTMLAttributes } from "react";
 
 import caretLockupLargeDark from "./assets/caret-lockup-large-dark.svg";
 import caretLockupLargeLight from "./assets/caret-lockup-large-light.svg";
@@ -27,6 +27,20 @@ export function CaretGlyphOnPaper(props: MarkProps) {
       src={caretSilhouettePaper}
       className={["rounded-[22%]", props.className].filter(Boolean).join(" ")}
     />
+  );
+}
+
+/** The only serif in the app: the Caret wordmark in the threads/sidebar header. */
+export function CaretWordmark({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      className={["caret-wordmark text-[1.35rem] leading-none", className]
+        .filter(Boolean)
+        .join(" ")}
+      {...props}
+    >
+      Caret
+    </span>
   );
 }
 

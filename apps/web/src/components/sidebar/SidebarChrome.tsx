@@ -25,7 +25,7 @@ import { primaryServerKeybindingsAtom } from "../../state/server";
 import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { CaretGlyph, CaretGlyphOnPaper } from "../appLogo";
+import { CaretGlyph, CaretGlyphOnPaper, CaretWordmark } from "../appLogo";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
@@ -205,12 +205,13 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
-    <span className="inline-flex min-w-0 items-center">
+    <span className="inline-flex min-w-0 items-center gap-1.5">
       {onBackdrop ? (
         <CaretGlyph aria-hidden className="size-[1.15rem] shrink-0" />
       ) : (
         <CaretGlyphOnPaper aria-hidden className="size-[1.15rem] shrink-0" />
       )}
+      <CaretWordmark aria-hidden className="truncate" />
     </span>
   );
 }

@@ -35,7 +35,11 @@ const SHELL_LESS_PATHS = new Set([
 ]);
 
 export function isShellLessPage(pathname: string) {
-  return SHELL_LESS_PATHS.has(pathname);
+  return (
+    SHELL_LESS_PATHS.has(pathname) ||
+    pathname === "/dev/gallery" ||
+    pathname.startsWith("/dev/gallery/")
+  );
 }
 
 const isImporterPage = (pathname: string) => /^\/welcome\/?$/.test(pathname);

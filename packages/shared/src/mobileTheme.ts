@@ -16,6 +16,8 @@ import {
 import {
   CARET_DARK_THEME_COLORS,
   CARET_LIGHT_THEME_COLORS,
+  CARET_SWATCH_THEME_IDS,
+  CARET_SWATCH_THEMES,
 } from "@t3tools/shared/caretThemePalettes";
 import {
   STANDARD_THEME_PREVIEW_COLORS,
@@ -44,10 +46,18 @@ export const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {
 };
 
 export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
-export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, "material-you"] as const;
+export const MOBILE_THEME_IDS = [
+  ...SHARED_MOBILE_THEME_IDS,
+  ...CARET_SWATCH_THEME_IDS,
+  "material-you",
+] as const;
 /** A theme the user added. The prefix keeps it apart from "t3-code" and "material-you". */
 export type CustomMobileThemeId = `custom:${string}`;
-export type MobileThemeId = SharedMobileThemeId | "material-you" | CustomMobileThemeId;
+export type MobileThemeId =
+  | SharedMobileThemeId
+  | (typeof CARET_SWATCH_THEME_IDS)[number]
+  | "material-you"
+  | CustomMobileThemeId;
 export type MobileThemeAppearance = ThemeAppearance;
 export type MobileThemeMode = MobileThemeAppearance | "system";
 export type MobileThemeIds = Readonly<Record<MobileThemeAppearance, MobileThemeId>>;
@@ -56,8 +66,9 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
   readonly id: MobileThemeId;
   readonly label: string;
 }> = [
-  { id: DEFAULT_MOBILE_THEME_ID, label: "Caret" },
+  { id: DEFAULT_MOBILE_THEME_ID, label: "Mono" },
   { id: "material-you", label: "Material You" },
+  ...CARET_SWATCH_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
   ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
 ];
 
@@ -790,7 +801,10 @@ export function getMobileThemeColors(
   if (themeId === DEFAULT_MOBILE_THEME_ID) {
     return appearance === "dark" ? CARET_DARK_THEME_COLORS : CARET_LIGHT_THEME_COLORS;
   }
-  const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ?? T3_CHAT_THEME;
+  const theme =
+    CARET_SWATCH_THEMES.find((candidate) => candidate.id === themeId) ??
+    BUILT_IN_THEMES.find((candidate) => candidate.id === themeId) ??
+    T3_CHAT_THEME;
   return getThemeColorsForAppearance(theme, appearance) ?? theme.colors;
 }
 

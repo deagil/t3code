@@ -15,6 +15,13 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
   "t3-ocean",
   "t3-ember",
   "t3-iris",
+  "caret-yellow",
+  "caret-red",
+  "caret-orange",
+  "caret-green",
+  "caret-blue",
+  "caret-purple",
+  "caret-graphite",
 ]);
 
 /** The mobile default id is valid in saved themes but cannot be published because web/desktop cannot resolve it. */
