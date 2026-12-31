@@ -1,9 +1,12 @@
 // oxlint-disable t3code/no-untranslated-copy -- Dev-only gallery copy stays English.
+import { ZapIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Card, CardContent, CardHeader, CardRow, CardSection } from "~/components/ui/card";
 import { Checkbox } from "~/components/ui/checkbox";
+import { Chip, ChipButton, ChipToggle } from "~/components/ui/chip";
 import {
   Dialog,
   DialogDescription,
@@ -18,6 +21,8 @@ import { Kbd } from "~/components/ui/kbd";
 import { Label } from "~/components/ui/label";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { Progress } from "~/components/ui/progress";
+import { Slider } from "~/components/ui/slider";
 import { Switch } from "~/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -38,6 +43,10 @@ export default function Wall() {
             <Switch defaultChecked aria-label="Notifications" />
             <Checkbox defaultChecked aria-label="Remember" />
             <Badge>New</Badge>
+            <Chip>128k</Chip>
+            <ChipToggle defaultPressed aria-label="Fast mode">
+              <ZapIcon />
+            </ChipToggle>
             <Kbd>⌘K</Kbd>
           </div>
         </Panel>
@@ -86,6 +95,39 @@ export default function Wall() {
                 </DialogFooter>
               </DialogPopup>
             </Dialog>
+          </div>
+        </Panel>
+        <CardSection>
+          <CardHeader
+            action={<ChipButton>128k</ChipButton>}
+            description="Grouped rows in a section card."
+            title="Account"
+          />
+          <Card divided="full">
+            <CardRow>
+              <span className="text-sm">Notifications</span>
+              <Switch defaultChecked aria-label="Notifications" />
+            </CardRow>
+            <CardRow>
+              <span className="text-sm">Weekly usage</span>
+              <span className="text-sm tabular-nums text-muted-foreground">64%</span>
+            </CardRow>
+            <CardContent>
+              <Progress aria-label="Weekly usage" value={64} />
+            </CardContent>
+          </Card>
+        </CardSection>
+        <Panel title="Model">
+          <div className="grid gap-3">
+            <Slider defaultValue={2} label="Effort" max={4} min={0} showValue variant="discrete" />
+            <Progress label="Context" tone="warning" value={78} />
+            <div className="flex flex-wrap gap-2">
+              <ChipButton>200k</ChipButton>
+              <ChipToggle aria-label="Fast mode">
+                <ZapIcon />
+                Fast
+              </ChipToggle>
+            </div>
           </div>
         </Panel>
         <Panel title="Empty">
