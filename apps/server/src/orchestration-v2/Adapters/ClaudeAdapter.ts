@@ -5775,7 +5775,7 @@ export function permissionResultFromDecision(input: {
   readonly toolUseID: string;
   readonly suggestions?: Parameters<CanUseTool>[2]["suggestions"];
   readonly feedback?: string;
-  /** Under an administrator's ceiling, T3 Code's mode is the only one; Claude cannot switch it. */
+  /** Under an administrator's ceiling, Caret's mode is the only one; Claude cannot switch it. */
   readonly managedCeiling?: boolean;
 }): PermissionResult {
   if (input.decision === "accept" || input.decision === "acceptForSession") {
@@ -7329,7 +7329,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const currentSettings = Option.isSome(serverSettings)
     ? serverSettings.value.getSettings.pipe(Effect.orElseSucceed(() => undefined))
     : Effect.undefined;
-  // `onElicitation` shows T3 Code's own requests and passes on the person's answer to each.
+  // `onElicitation` shows Caret's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const { attachmentsDir, fileSystem, path, random, idAllocator, queryRunner } = adapterOptions;
@@ -14411,7 +14411,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               failure: makeProviderFailure({
                 class: "provider_error",
                 code: "claude_mod_ui_unsupported",
-                message: `The Claude Code mod "${focusedPlugin}" is waiting for input in its terminal pane, which T3 Code cannot show. Disable the mod for sessions run from T3 Code, or run the task in the Claude Code terminal.`,
+                message: `The Claude Code mod "${focusedPlugin}" is waiting for input in its terminal pane, which Caret cannot show. Disable the mod for sessions run from Caret, or run the task in the Claude Code terminal.`,
               }),
             });
             // Closing ends the CLI process and abandons the held tool call
@@ -16844,7 +16844,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               requestedSchema: request.requestedSchema,
             });
           // Only forms that advertise a session choice can reuse or store a session grant;
-          // T3 Code's own requests never do either.
+          // Caret's own requests never do either.
           if (sessionGrantOffered && (yield* Ref.get(mcpElicitationSessionGrants)).has(grantKey)) {
             return acceptance;
           }
@@ -16864,7 +16864,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             nativeRequestId,
             requestKind: "mcp-elicitation",
             prompt: request.message,
-            // T3 Code asking is the app itself, so there is no other app to name.
+            // Caret asking is the app itself, so there is no other app to name.
             ...(ownRequest === undefined
               ? { appName: request.displayName ?? request.title ?? request.serverName }
               : { pushHooks: ownRequest.pushHooks }),
@@ -16918,7 +16918,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           if (resolved === "cancel" && callbackOptions.signal.aborted) {
             yield* cancelWithdrawnRequest(artifacts);
           }
-          // The person's answer in the app is what T3 Code's own request goes by, so it is
+          // The person's answer in the app is what Caret's own request goes by, so it is
           // left with the request before the CLI carries a reply back.
           if (ownRequest !== undefined) {
             yield* mcpSessions.answerApprovalRequests(

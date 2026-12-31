@@ -1,12 +1,12 @@
 {
   "id": "/",
-  "name": "Godu Code",
-  "short_name": "Godu Code",
+  "name": "Caret",
+  "short_name": "Caret",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#161616",
-  "theme_color": "#161616",
+  "background_color": "#171717",
+  "theme_color": "#171717",
   "icons": [
     {
       "src": "/favicon-32x32.png",

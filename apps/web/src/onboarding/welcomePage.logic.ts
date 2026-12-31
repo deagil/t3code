@@ -122,7 +122,7 @@ export function groupWelcomeAgents(
   };
 }
 
-/** A CLI the server knows is too old or otherwise broken for T3 Code; Settings updates it. */
+/** A CLI the server knows is too old or otherwise broken for Caret; Settings updates it. */
 export function isBrokenVersion(provider: ServerProvider) {
   return provider.installed && provider.compatibilityAdvisory?.status === "broken";
 }
@@ -137,11 +137,13 @@ export function welcomeOffersPhone(input: {
   // Relay read and write access, which sharing this computer through T3 Connect needs.
   readonly canShare: boolean;
   readonly policy: ManagedPolicySummary | undefined;
+  readonly showPublicStoreLinks: boolean;
 }) {
   return (
     input.isPrimary &&
     input.cloud &&
     input.canShare &&
+    input.showPublicStoreLinks &&
     managedCapabilityDenial(input.policy, "remoteClients") === undefined &&
     managedCapabilityDenial(input.policy, "connect") === undefined
   );

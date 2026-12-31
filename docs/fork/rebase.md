@@ -60,7 +60,7 @@ Keep fork work in these places so later catch-ups conflict in fewer files:
 - Workspace tab bar switch: `apps/web/src/components/rightPanelTabBar.ts`. It re-exports `./SeamRightPanelTabs`. Point that file at `./RightPanelTabs` to use upstream's `@dnd-kit` bar. App call sites import the switch, not `RightPanelTabs.tsx`.
 - Upstream tab bar, kept unmodified and unused by the app: `apps/web/src/components/RightPanelTabs.tsx`, `RightPanelTabs.test.tsx`, and `RightPanelTabs.browser.test.tsx`.
 - Tab close button: `apps/web/src/components/ui/panel-tab-close-button.tsx` keeps the fork's always-visible close icon, and still accepts the optional icon children that upstream's unused tab bar passes.
-- Godu Code branding: `apps/web/src/branding.ts`, `apps/web/index.html`, related translation keys
+- Caret branding: `apps/web/src/branding.ts`, `apps/web/index.html`, `apps/web/public/` icons and manifest, `apps/web/src/brand/` (logo, palettes, theme CSS, fonts), `apps/web/src/components/appLogo.ts` (re-exports the Caret marks; call sites import the switch), `apps/desktop/src/brand/caretBranding.ts`, `packages/shared/src/caretThemePalettes.ts`, and the related translation keys. Keep `SHOW_PUBLIC_STORE_LINKS` in `branding.ts` as the single switch for t3.codes download and store links.
 - Composer / picker restyles: `apps/web/src/components/chat/`
 
 Avoid drive-by edits in upstream-owned files such as the sidebar, composer chrome, and translation catalogs unless the fork feature needs them.
