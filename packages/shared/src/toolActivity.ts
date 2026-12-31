@@ -567,3 +567,40 @@ export function deriveToolActivityPresentation(
     summary: title ?? fallbackSummary,
   };
 }
+
+const TEST_COMMAND = /\b(?:test|vitest|jest|pytest|mocha|check)\b/i;
+const PASSED_COUNT = /\b(\d+)\s+passed\b/gi;
+
+/** Line counts from a unified diff, ignoring file headers. */
+export function unifiedDiffLineCounts(diff: string): { additions: number; deletions: number } {
+  let additions = 0;
+  let deletions = 0;
+  let sawHunk = false;
+  let inHunk = false;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("@@")) {
+      sawHunk = true;
+      inHunk = true;
+      continue;
+    }
+    if (line.startsWith("diff --git ")) {
+      inHunk = false;
+      continue;
+    }
+    if (sawHunk && !inHunk) continue;
+    if (line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("+")) additions += 1;
+    else if (line.startsWith("-")) deletions += 1;
+  }
+  return { additions, deletions };
+}
+
+/** Last passing test count in a test command's output, or null when none is present. */
+export function passedTestCountFromOutput(command: string, output: string): number | null {
+  if (!TEST_COMMAND.test(command) && !TEST_COMMAND.test(output)) return null;
+  const matches = [...output.matchAll(PASSED_COUNT)];
+  const last = matches.at(-1);
+  if (!last) return null;
+  const passed = Number(last[1]);
+  return Number.isFinite(passed) && passed > 0 ? passed : null;
+}

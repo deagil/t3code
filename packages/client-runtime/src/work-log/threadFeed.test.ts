@@ -335,8 +335,30 @@ it("keeps the interrupted row for a compaction stopped before its provider start
     new Set(),
   );
 
+  expect(rows.some((entry) => entry.type === "run-fold")).toBe(true);
+  const expanded = deriveThreadFeedPresentation(
+    buildThreadFeed([
+      projected({ ...userMessage(), text: "/compact" }, 0),
+      projected(
+        {
+          ...base("interrupt-result", "2026-06-20T00:00:03.000Z", 1),
+          type: "run_interrupt_result",
+          status: "interrupted",
+          message: "Run interrupted before provider start",
+        },
+        1,
+      ),
+    ]),
+    {
+      runId,
+      status: "interrupted",
+      startedAt: "2026-06-20T00:00:01.000Z",
+      completedAt: "2026-06-20T00:00:03.000Z",
+    },
+    new Set([runId]),
+  );
   expect(
-    rows.flatMap((entry) =>
+    expanded.flatMap((entry) =>
       entry.type === "activity-group"
         ? entry.activities.map((activity) => activity.projectedItem.item.type)
         : [],
@@ -397,6 +419,36 @@ it("folds a stopped run once a newer run has finished after it", () => {
   });
   expect(rows.find((entry) => entry.id === "run-fold:run-2")).toMatchObject({
     label: "Worked for 3s",
+  });
+});
+
+it("folds the latest stopped run instead of leaving its tool calls itemized", () => {
+  const rows = deriveThreadFeedPresentation(
+    buildThreadFeed([
+      projected(userMessage(), 0),
+      projected(command(), 1),
+      projected(
+        {
+          ...base("interrupt-result", "2026-06-20T00:00:04.000Z", 2),
+          type: "run_interrupt_result",
+          status: "interrupted",
+          message: "Stopped by user",
+        },
+        2,
+      ),
+    ]),
+    {
+      runId,
+      status: "interrupted",
+      startedAt: "2026-06-20T00:00:00.000Z",
+      completedAt: "2026-06-20T00:00:04.000Z",
+    },
+    new Set(),
+  );
+
+  expect(rows.find((entry) => entry.id === "run-fold:run-1")).toMatchObject({
+    type: "run-fold",
+    label: "You stopped after 4s",
   });
 });
 

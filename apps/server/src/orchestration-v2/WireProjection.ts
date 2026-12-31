@@ -19,6 +19,7 @@ import {
 } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as Predicate from "effect/Predicate";
 import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
+import { passedTestCountFromOutput, unifiedDiffLineCounts } from "@t3tools/shared/toolActivity";
 import {
   commandIndicatesFailure,
   compactDynamicToolOutput,
@@ -487,17 +488,28 @@ function projectTurnItemForWireBase(item: OrchestrationV2TurnItem): Orchestratio
       // A successful search can print "ENOENT" or "exit code 2", so output text
       // decides only when the provider reported no exit code.
       const failed = commandIndicatesFailure(item);
+      const testsPassed =
+        item.testsPassed ??
+        (output ? (passedTestCountFromOutput(item.input, output) ?? undefined) : undefined);
       return {
         ...projected,
         ...(failed ? { outputIndicatesFailure: true } : {}),
+        ...(testsPassed !== undefined ? { testsPassed } : {}),
         ...(output?.trim() || item.savedOutputPath !== undefined ? { outputOmitted: true } : {}),
       };
     }
     case "file_change": {
       const { diffStr, oldStr: _old, newStr: _new, ...projected } = item;
+      const counts =
+        item.additions !== undefined && item.deletions !== undefined
+          ? { additions: item.additions, deletions: item.deletions }
+          : diffStr?.trim()
+            ? unifiedDiffLineCounts(diffStr)
+            : undefined;
+      const counted = counts ? { ...projected, ...counts } : projected;
       return item.status === "failed" && diffStr?.trim()
-        ? { ...projected, diffStr: truncateDetail(diffStr) }
-        : projected;
+        ? { ...counted, diffStr: truncateDetail(diffStr) }
+        : counted;
     }
     case "subagent":
       return {

@@ -33,7 +33,12 @@ import { toolKindOf, toolKindsOf } from "./toolBatches";
 import { ToolTiles } from "./ToolTiles";
 import { useHeldValue } from "./useHeldValue";
 import { WorkActivityFeed } from "./TimelineWorkActivity";
-import { LIVE_LABEL_HOLD_MS, LONG_RUNNING_STEP_MS, liveIntentGroup } from "./workActivity";
+import {
+  LIVE_LABEL_HOLD_MS,
+  LONG_RUNNING_STEP_MS,
+  liveIntentGroup,
+  workEntryHeading,
+} from "./workActivity";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
   failedToolIconClassName,
@@ -79,9 +84,11 @@ export const WorkGroupSection = memo(function WorkGroupSection({
     );
   }
 
+  const rowEntries = nonEmptyEntries.filter((entry) => entry.itemType !== "reasoning");
+  if (rowEntries.length === 0) return null;
   return (
     <section aria-label={gt`Activity`}>
-      {nonEmptyEntries.map((workEntry) => (
+      {rowEntries.map((workEntry) => (
         <SimpleWorkEntryRow
           key={workEntry.id}
           inChain
@@ -249,26 +256,12 @@ function BackgroundWorktreeSetupChip({ snapshot }: { snapshot: WorktreeSetupSnap
   );
 }
 
-/** The turn's elapsed time, kept beside its live step and outside the step's shimmer. */
-function WithElapsed({
-  startedAt,
-  tiles,
-  children,
-}: {
-  startedAt: string | undefined;
-  tiles?: ReactNode;
-  children: ReactNode;
-}) {
-  if (!startedAt && !tiles) return children;
+function WithElapsed({ tiles, children }: { tiles?: ReactNode; children: ReactNode }) {
+  if (!tiles) return children;
   return (
     <span className="flex max-w-full min-w-0 items-center">
-      {tiles ? <span className="flex shrink-0 px-0.5 py-1">{tiles}</span> : null}
+      <span className="flex shrink-0 px-0.5 py-1">{tiles}</span>
       <span className="min-w-0">{children}</span>
-      {startedAt ? (
-        <span className="shrink-0 ps-0.5 text-sm leading-relaxed text-muted-foreground">
-          · <WorkingTimer createdAt={startedAt} />
-        </span>
-      ) : null}
     </span>
   );
 }
@@ -312,7 +305,6 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   const tiles = row.toolKinds && row.toolKinds.length > 0 ? row.toolKinds : null;
   const activity = (
     <WithElapsed
-      startedAt={row.startedAt}
       tiles={
         tiles && (
           <ToolTiles
@@ -528,15 +520,14 @@ export function LiveWorkEntryTimelineRow({
 
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
   const intent = liveIntentGroup(row.groupedEntries, row.notes ?? [], m);
-  const heading = failed ? label : intent?.heading || label;
+  const thinkingFallback =
+    row.entry.itemType === "reasoning"
+      ? (workEntryHeading(row.entry) ?? (row.active ? gt`Thinking` : gt`Thought`))
+      : label;
+  const heading = intent?.heading || thinkingFallback;
   const kinds = toolKindsOf(row.groupedEntries);
   const showTiles = kinds.some((kind) => kind !== "other");
-  const heldHeading = useHeldValue(
-    heading,
-    failed ? `fail:${row.entry.id}:${heading}` : (intent?.key ?? heading),
-    LIVE_LABEL_HOLD_MS,
-  );
-  const shownHeading = failed ? heading : heldHeading;
+  const heldHeading = useHeldValue(heading, intent?.key ?? heading, LIVE_LABEL_HOLD_MS);
   const lifted = row.active ? toolKindOf(row.entry) : null;
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
 
@@ -548,17 +539,14 @@ export function LiveWorkEntryTimelineRow({
           "group/live-work flex w-full max-w-full cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
           "min-h-6 flex-col items-start",
         )}
-        aria-label={failed ? gt`${{ label: shownHeading }}, tool call failed` : undefined}
+        aria-label={failed ? gt`${{ label: heldHeading }}, tool call failed` : undefined}
         aria-expanded={row.expanded}
         onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
       >
-        <WithElapsed
-          startedAt={row.startedAt}
-          tiles={showTiles && <ToolTiles kinds={kinds} lifted={lifted} live />}
-        >
+        <WithElapsed tiles={showTiles && <ToolTiles kinds={kinds} lifted={lifted} live />}>
           <span className="flex min-w-0 items-center gap-1">
             <LiveActivityRow
-              label={shownHeading}
+              label={heldHeading}
               iconName={showTiles ? undefined : workEntryIconName(row.entry)}
               toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon ?? serverIcon}
               failed={failed}

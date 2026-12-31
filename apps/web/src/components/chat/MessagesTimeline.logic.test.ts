@@ -2173,6 +2173,84 @@ describe("v2 run and attempt history", () => {
   );
 });
 
+it("folds the latest stopped turn instead of leaving its tool calls itemized", () => {
+  const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: [
+      {
+        id: "prompt-1",
+        kind: "message",
+        createdAt: time(0),
+        message: {
+          id: "prompt-1" as never,
+          role: "user",
+          text: "prompt-1",
+          runId: null,
+          createdAt: time(0),
+          updatedAt: time(0),
+          streaming: false,
+        },
+      },
+      {
+        id: "stopped-work-1",
+        kind: "work",
+        createdAt: time(2),
+        entry: {
+          id: "stopped-work-1",
+          createdAt: time(2),
+          runId: "turn-1" as never,
+          label: "Ran command",
+          tone: "tool",
+        },
+      },
+      {
+        id: "run_interrupt_result",
+        kind: "event",
+        createdAt: time(5),
+        projectedItem: {
+          position: 0,
+          visibility: "local",
+          sourceThreadId: "thread-1",
+          sourceItemId: "item-run_interrupt_result",
+          item: {
+            id: "item-run_interrupt_result",
+            threadId: "thread-1",
+            runId: "turn-1",
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 0,
+            status: "completed",
+            title: null,
+            startedAt: null,
+            completedAt: null,
+            updatedAt: {},
+            type: "run_interrupt_result",
+            message: "Stopped",
+          },
+        },
+      } as never,
+    ],
+    latestRun: {
+      runId: "turn-1" as never,
+      status: "interrupted",
+      startedAt: time(0),
+      completedAt: time(5),
+    },
+    isWorking: false,
+    turnDiffSummaries: [],
+    supportsConversationRollback: false,
+  });
+
+  expect(rows.some((row) => row.kind === "turn-fold" && row.runId === "turn-1")).toBe(true);
+  expect(rows.some((row) => row.id === "stopped-work-1")).toBe(false);
+  expect(rows.find((row) => row.id === "turn-fold:turn-1")).toMatchObject({
+    label: "You stopped after 5s",
+  });
+});
+
 it.each([
   [undefined, ["first"]],
   [["first"], ["second"]],

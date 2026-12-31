@@ -59,8 +59,8 @@ import { watchMacKeyHold } from "./MacKeyHold.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import {
   MAC_SIDEBAR_GLASS_BACKGROUND,
-  MAC_SIDEBAR_VIBRANCY,
   getMainWindowChromeOptions,
+  macSidebarVibrancy,
   shouldUseMacSidebarGlass,
   systemPrefersReducedTransparency,
 } from "./macSidebarGlass.ts";
@@ -557,7 +557,7 @@ function syncWindowAppearance(
 
     if (platform === "darwin") {
       // Vibrancy is main-window only. Pop-outs and the splash stay opaque.
-      window.setVibrancy(glass ? MAC_SIDEBAR_VIBRANCY : null);
+      window.setVibrancy(glass ? macSidebarVibrancy() : null);
     }
     // A solid setBackgroundColor hides the visual-effect view, so glass windows stay clear.
     window.setBackgroundColor(
@@ -708,6 +708,7 @@ export const make = Effect.gen(function* () {
         platform: environment.platform,
         prefersReducedTransparency: readPrefersReducedTransparency(),
         backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+        shouldUseDarkColors,
       }),
       ...iconOption,
       title: environment.displayName,

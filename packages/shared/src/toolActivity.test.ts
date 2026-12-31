@@ -8,7 +8,9 @@ import {
   commandNotificationLabel,
   fileChangeOperation,
   mergeToolActivityData,
+  passedTestCountFromOutput,
   truncatedCommandNotificationPrefix,
+  unifiedDiffLineCounts,
 } from "./toolActivity.ts";
 
 describe("toolActivity", () => {
@@ -126,5 +128,19 @@ describe("toolActivity", () => {
         }),
       ),
     ).toBeUndefined();
+  });
+
+  it("counts unified diff lines and passing tests", () => {
+    expect(unifiedDiffLineCounts("@@ -1,1 +1,3 @@\n keep\n+one\n-old\n")).toEqual({
+      additions: 1,
+      deletions: 1,
+    });
+    expect(
+      passedTestCountFromOutput(
+        "vp test run",
+        " ✓ src/math.test.ts (12 tests) 14ms\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)",
+      ),
+    ).toBe(12);
+    expect(passedTestCountFromOutput("ls", "12 passed")).toBeNull();
   });
 });

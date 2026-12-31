@@ -3,6 +3,13 @@ import type * as Electron from "electron";
 /** Native macOS vibrancy material for the threads sidebar. */
 export const MAC_SIDEBAR_VIBRANCY = "sidebar" as const;
 
+/** Keep the glass lit when the window is in the background. */
+export const MAC_SIDEBAR_VISUAL_EFFECT_STATE = "active" as const;
+
+export function macSidebarVibrancy(): typeof MAC_SIDEBAR_VIBRANCY {
+  return MAC_SIDEBAR_VIBRANCY;
+}
+
 /**
  * Fully transparent so a later appearance sync can clear a solid fallback colour
  * without leaving an opaque layer over the visual-effect view.
@@ -31,9 +38,16 @@ export function getMainWindowChromeOptions(input: {
   readonly platform: NodeJS.Platform;
   readonly prefersReducedTransparency: boolean;
   readonly backgroundColor: string;
-}): Pick<Electron.BrowserWindowConstructorOptions, "backgroundColor" | "vibrancy"> {
+  readonly shouldUseDarkColors: boolean;
+}): Pick<
+  Electron.BrowserWindowConstructorOptions,
+  "backgroundColor" | "vibrancy" | "visualEffectState"
+> {
   if (shouldUseMacSidebarGlass(input)) {
-    return { vibrancy: MAC_SIDEBAR_VIBRANCY };
+    return {
+      vibrancy: macSidebarVibrancy(),
+      visualEffectState: MAC_SIDEBAR_VISUAL_EFFECT_STATE,
+    };
   }
   return { backgroundColor: input.backgroundColor };
 }

@@ -97,6 +97,7 @@ import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcp
 import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { finishedWorkLabel } from "@t3tools/client-runtime/work-log/finished-work-label";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
+import { thoughtHeading } from "./thoughtSections";
 import type { MessageResolver } from "../../i18n/messages";
 import { collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import {
@@ -1549,13 +1550,7 @@ function deriveTurnFolds(input: {
 
   const foldsByAnchorEntryId = new Map<string, TurnFold>();
   for (const [runId, group] of groupsByRunId) {
-    if (
-      input.unfoldedRunIds.has(runId) ||
-      // A stopped run stays itemized only until a newer run starts.
-      (interruptedRunIds.has(runId) &&
-        (input.latestRun === null || input.latestRun.runId === runId)) ||
-      (input.runlessWorkActive && runId === runlessKey)
-    ) {
+    if (input.unfoldedRunIds.has(runId) || (input.runlessWorkActive && runId === runlessKey)) {
       continue;
     }
     if (turnGroupIsStreaming(group)) {
@@ -1932,15 +1927,15 @@ export function liveAnswerPreview(entries: ReadonlyArray<TimelineEntry>): string
   const boundary = lastResponseBoundaryIndex(entries);
   for (let index = entries.length - 1; index > boundary; index -= 1) {
     const entry = entries[index]!;
-    const text =
-      entry.kind === "message" && entry.message.role === "assistant"
-        ? entry.message.text
-        : entry.kind === "work" && entry.entry.itemType === "reasoning"
-          ? (entry.entry.detail ?? "")
-          : "";
-    if (!text) continue;
-    const line = liveThoughtLine(text);
-    if (line !== "") return line;
+    if (entry.kind === "message" && entry.message.role === "assistant") {
+      const line = liveThoughtLine(entry.message.text);
+      if (line !== "") return line;
+      continue;
+    }
+    if (entry.kind === "work" && entry.entry.itemType === "reasoning") {
+      const heading = thoughtHeading(entry.entry.detail)?.trim();
+      if (heading) return heading;
+    }
   }
   return null;
 }
