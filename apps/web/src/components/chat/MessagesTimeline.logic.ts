@@ -95,6 +95,7 @@ import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcpApp";
 import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { finishedWorkLabel } from "@t3tools/client-runtime/work-log/finished-work-label";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import type { MessageResolver } from "../../i18n/messages";
 import { collectToolFilePaths } from "@t3tools/shared/toolActivity";
@@ -641,6 +642,8 @@ type MessagesTimelineRowContent =
       groupedEntries: WorkLogEntry[];
       isExpandedToolGroup: boolean;
       displayLabel?: string;
+      /** Live expanded work shows the rolling feed; a finished turn shows the report. */
+      live?: boolean;
     }
   | {
       kind: "work-live";
@@ -829,6 +832,7 @@ function expandedWorkGroupRow(
   createdAt: string,
   groupedEntries: WorkLogEntry[],
   notes: ReadonlyArray<ChainNote> = [],
+  live = false,
 ): Extract<MessagesTimelineRow, { kind: "work" }> {
   return {
     kind: "work",
@@ -836,6 +840,7 @@ function expandedWorkGroupRow(
     createdAt,
     groupedEntries,
     isExpandedToolGroup: true,
+    ...(live ? { live: true } : {}),
     ...(notes.length > 0 ? { notes } : {}),
   };
 }
@@ -1674,9 +1679,13 @@ function deriveTurnFolds(input: {
       ? duration
         ? resolve(msg`You stopped after ${{ duration }}`)
         : resolve(msg("You stopped this response"))
-      : duration
-        ? resolve(msg`Worked for ${{ duration }}`)
-        : resolve(msg("Worked"));
+      : finishedWorkLabel({
+          duration,
+          entries: group.entries
+            .slice(0, group.steerSegments[0]?.startIndex)
+            .flatMap((entry) => (entry.kind === "work" ? [entry.entry] : [])),
+          resolve,
+        });
 
     // The top row keeps the whole turn's time, steers included. Work after a
     // steer folds under its own row below that steer, keyed apart from the run
@@ -2402,14 +2411,15 @@ export function deriveMessagesTimelineRows(
   const liveNoteFields = liveNotes.length > 0 ? { notes: liveNotes } : {};
   const activeWorkPlacementEntryId = latestVisibleToolEntry?.id;
   const activeWorkRow =
-    activeWorkAnchor && latestVisibleToolEntry && !latestToolFailed
+    activeWorkAnchor && latestVisibleToolEntry
       ? (() => {
           const groupId = workGroupId(activeWorkAnchor.id);
           return {
             kind: "work-live" as const,
-            id: latestToolKeepsActivityLive
-              ? LIVE_ACTIVITY_ROW_ID
-              : `work-live:${activeWorkAnchor.id}`,
+            id:
+              latestToolKeepsActivityLive || latestToolFailed
+                ? LIVE_ACTIVITY_ROW_ID
+                : `work-live:${activeWorkAnchor.id}`,
             createdAt: activeWorkAnchor.createdAt,
             entry: (latestRunningToolEntry ?? latestVisibleToolEntry).entry,
             groupedEntries: visibleActiveToolEntries.map((entry) => entry.entry),
@@ -2422,7 +2432,7 @@ export function deriveMessagesTimelineRows(
         })()
       : null;
   const activeWorkEntryIds = new Set(
-    activeWorkRow !== null || latestToolFailed
+    activeWorkRow !== null
       ? [...activeToolEntries.map((entry) => entry.id), ...liveNoteEntryIds]
       : [],
   );
@@ -2534,7 +2544,7 @@ export function deriveMessagesTimelineRows(
   const appendActiveWorkRows = () => {
     if (activeWorkRow === null) return;
     nextRows.push(activeWorkRow);
-    hasActivityRow ||= activeWorkRow.active;
+    hasActivityRow ||= activeWorkRow.active || latestToolFailed;
     if (activeWorkRow.expanded) {
       nextRows.push(
         expandedWorkGroupRow(
@@ -2542,6 +2552,7 @@ export function deriveMessagesTimelineRows(
           activeWorkRow.createdAt,
           activeWorkRow.groupedEntries,
           liveNotes,
+          true,
         ),
       );
     }
@@ -2870,7 +2881,13 @@ export function deriveMessagesTimelineRows(
           hasActivityRow = true;
           if (expanded) {
             nextRows.push(
-              expandedWorkGroupRow(groupId, timelineEntry.createdAt, visibleGroupedEntries),
+              expandedWorkGroupRow(
+                groupId,
+                timelineEntry.createdAt,
+                visibleGroupedEntries,
+                [],
+                true,
+              ),
             );
           }
         } else if (
@@ -3185,46 +3202,22 @@ export function deriveMessagesTimelineRows(
     !setupOwnsWorkingSlot &&
     !hasActiveCompaction &&
     !compactionOnlyRunFinished &&
-    (latestToolFailed || (!hasActivityRow && !input.pendingApprovalRequestIds?.size))
+    !hasActivityRow &&
+    !input.pendingApprovalRequestIds?.size
   ) {
-    const failedGroupAnchor = latestToolFailed ? activeWorkAnchor : undefined;
-    if (failedGroupAnchor) {
-      const groupId = workGroupId(failedGroupAnchor.id);
-      const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
-      const groupedEntries = visibleActiveToolEntries.map((entry) => entry.entry);
-      nextRows.push({
-        kind: "thinking",
-        id: LIVE_ACTIVITY_ROW_ID,
-        createdAt: input.activeTurnStartedAt ?? null,
-        groupId,
-        expanded,
-        toolKinds: [
-          ...toolKindsOf(groupedEntries),
-          ...(liveNotes.length > 0 ? (["message"] as const) : []),
-        ],
-        ...(latestMessage ? { message: latestMessage } : {}),
-      });
-      if (expanded) {
-        nextRows.push(
-          expandedWorkGroupRow(groupId, failedGroupAnchor.createdAt, groupedEntries, liveNotes),
-        );
-      }
-      nextRows.push(...viewedImagesRows(groupId, failedGroupAnchor.createdAt, groupedEntries));
-    } else {
-      const waitingOn =
-        unsettledRunId === null
-          ? 0
-          : runningSubagentsAtRunTail(
-              withoutSubagentDelegationRows(input.timelineEntries),
-              unsettledRunId,
-            );
-      nextRows.push({
-        kind: "thinking",
-        id: LIVE_ACTIVITY_ROW_ID,
-        createdAt: input.activeTurnStartedAt ?? null,
-        ...(waitingOn > 0 ? { label: waitingOnSubagentsLabel(waitingOn, resolve) } : {}),
-      });
-    }
+    const waitingOn =
+      unsettledRunId === null
+        ? 0
+        : runningSubagentsAtRunTail(
+            withoutSubagentDelegationRows(input.timelineEntries),
+            unsettledRunId,
+          );
+    nextRows.push({
+      kind: "thinking",
+      id: LIVE_ACTIVITY_ROW_ID,
+      createdAt: input.activeTurnStartedAt ?? null,
+      ...(waitingOn > 0 ? { label: waitingOnSubagentsLabel(waitingOn, resolve) } : {}),
+    });
   }
 
   nextRows.push(...pendingSecrets);
@@ -3724,6 +3717,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.isExpandedToolGroup === bw.isExpandedToolGroup &&
         a.displayLabel === bw.displayLabel &&
+        a.live === bw.live &&
         sameChainNotes(a.notes, bw.notes) &&
         sameWorkEntries(a.groupedEntries, bw.groupedEntries)
       );

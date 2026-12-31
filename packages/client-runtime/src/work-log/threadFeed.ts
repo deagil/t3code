@@ -56,6 +56,7 @@ import {
   type WorkLogToolLifecycleStatus,
   workEntryHiddenByToolCallVisibility,
 } from "./presentation.ts";
+import { finishedWorkLabel } from "./finishedWorkLabel.ts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   resolveT3McpToolDefinition,
@@ -1970,9 +1971,17 @@ function deriveThreadFeedRunFolds(
       ? duration
         ? resolve(msg`You stopped after ${{ duration }}`)
         : resolve(msg("You stopped this response"))
-      : duration
-        ? resolve(msg`Worked for ${{ duration }}`)
-        : resolve(msg("Worked"));
+      : finishedWorkLabel({
+          duration,
+          entries: group.entries
+            .slice(0, group.steerSegments[0]?.startIndex)
+            .flatMap((entry) =>
+              entry.type === "activity-group"
+                ? entry.activities.map((activity) => activity.workEntry)
+                : [],
+            ),
+          resolve,
+        });
     // The top row keeps the whole turn's time. Work after a steer folds under
     // its own row below that steer, keyed apart so each segment opens alone.
     const segments = [

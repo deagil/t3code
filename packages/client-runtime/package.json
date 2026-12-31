@@ -285,6 +285,7 @@
     "./work-log/run-folds": "./src/work-log/runFolds.ts",
     "./work-log/entry-icon": "./src/work-log/entryIcon.ts",
     "./work-log/presentation": "./src/work-log/presentation.ts",
+    "./work-log/finished-work-label": "./src/work-log/finishedWorkLabel.ts",
     "./work-log/tool-presentation": "./src/work-log/toolPresentation.ts",
     "./work-log/command-label": "./src/work-log/commandLabel.ts",
     "./work-log/embedded-scripts": "./src/work-log/embeddedScripts.ts",

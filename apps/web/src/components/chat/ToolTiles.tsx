@@ -61,10 +61,11 @@ export function ToolTiles({
     <span aria-hidden className="flex shrink-0 -space-x-1" data-tool-tiles={kinds.join(" ")}>
       {kinds.map((kind, index) => {
         const { Icon, tint } = TILES[kind];
+        const lift = kinds.length > 1 && kind === lifted;
         return (
           <span
             key={kind}
-            data-lifted={kind === lifted || undefined}
+            data-lifted={lift || undefined}
             className={cn(
               "inline-flex size-5 items-center justify-center rounded-sm",
               tint,

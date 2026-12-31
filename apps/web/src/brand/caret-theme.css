@@ -65,15 +65,15 @@ html[data-theme-id=""] {
   --warning-surface: #fffbeb;
   --update: #171717;
   --update-foreground: #171717;
-  --sidebar: #fafafa;
+  --sidebar: #f0f0f1;
   --sidebar-foreground: #27272a;
   --sidebar-muted-foreground: #71717a;
-  --sidebar-control-surface: #f4f4f5;
+  --sidebar-control-surface: #e8e8ea;
   --sidebar-row-hover: #fcfcfc;
   --sidebar-row-active: #ffffff;
   --sidebar-row-selected: #ffffff;
   --sidebar-border: #e4e4e7;
-  --sidebar-stage-fade: #fafafa;
+  --sidebar-stage-fade: #f0f0f1;
   --code-background: #ffffff;
   --code-foreground: #27272a;
   --terminal-background: #fcfcfc;
@@ -154,15 +154,15 @@ html[data-theme-id=""] [data-app-sidebar] {
   --muted-foreground: #71717a;
   --border: #e4e4e7;
   --input: #d4d4d8;
-  --sidebar: #fafafa;
+  --sidebar: #f0f0f1;
   --sidebar-foreground: #27272a;
   --sidebar-muted-foreground: #71717a;
-  --sidebar-control-surface: #f4f4f5;
+  --sidebar-control-surface: #e8e8ea;
   --sidebar-row-hover: #fcfcfc;
   --sidebar-row-active: #ffffff;
   --sidebar-row-selected: #ffffff;
   --sidebar-border: #e4e4e7;
-  --sidebar-stage-fade: #fafafa;
+  --sidebar-stage-fade: #f0f0f1;
 
   @variant dark {
     --background: #0a0a0a;

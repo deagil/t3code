@@ -1010,7 +1010,20 @@ describe("MessagesTimeline work rows", () => {
     );
     await click(screen.button(/Retrying provider/));
     await act(() => vi.advanceTimersByTimeAsync(100));
-    await click(screen.buttons(/Retrying provider/).at(-1)!);
+    const feed = screen.container.querySelector("[data-work-activity]");
+    if (feed) {
+      for (let pass = 0; pass < 4; pass += 1) {
+        const collapsed = feed.querySelector<HTMLElement>("button[aria-expanded='false']");
+        if (!collapsed) break;
+        await click(collapsed);
+      }
+      const entry = feed.querySelector<HTMLElement>(
+        "[data-work-entry-id] button, [data-work-entry-id]",
+      );
+      if (entry) await click(entry);
+    } else {
+      await click(screen.buttons(/Retrying provider/).at(-1)!);
+    }
     expect(screen.text()).toContain("Provider unreachable.");
 
     await act(() => vi.advanceTimersByTimeAsync(20_000));
@@ -2919,9 +2932,15 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
     .not.toBeInTheDocument();
   await vi.waitFor(() => expect(screen.text()).not.toContain("Waiting for approval"));
   await screen.getByRole("button", { expanded: false }).click();
-  await expect
-    .element(screen.getByRole("button", { name: approvals[0]!.detail!, exact: true }))
-    .toBeVisible();
+  const report = screen.getByRole("region", { name: "Work report" });
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (const heading of report
+      .element()
+      .querySelectorAll<HTMLElement>("button[aria-expanded='false']")) {
+      await click(heading);
+    }
+  }
+  await expect.element(screen.getByText(approvals[0]!.detail!, { exact: false })).toBeVisible();
   await expect.element(screen.getByText("Open the current tab", { exact: true })).toBeVisible();
 });
 

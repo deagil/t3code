@@ -7,6 +7,9 @@ const CARET_CARROT = "#ef7d22";
 const WHITE = "#ffffff";
 const NEAR_WHITE = "#fafafa";
 const CANVAS_LIGHT = "#fcfcfc";
+/** One step off the canvas so sidebar, canvas, and raised white read as three surfaces. */
+const SIDEBAR_LIGHT = "#f0f0f1";
+const SIDEBAR_CONTROL_LIGHT = "#e8e8ea";
 const ZINC_100 = "#f4f4f5";
 const ZINC_200 = "#e4e4e7";
 const ZINC_300 = "#d4d4d8";
@@ -125,10 +128,10 @@ export const CARET_LIGHT_THEME_COLORS: ThemeColors = {
   messageActionHover: "#2a2a2a",
   codeBackground: WHITE,
   codeForeground: ZINC_800,
-  sidebar: NEAR_WHITE,
+  sidebar: SIDEBAR_LIGHT,
   sidebarForeground: ZINC_800,
   sidebarMutedForeground: ZINC_500,
-  sidebarControlSurface: ZINC_100,
+  sidebarControlSurface: SIDEBAR_CONTROL_LIGHT,
   sidebarRowHover: CANVAS_LIGHT,
   sidebarRowActive: WHITE,
   sidebarRowSelected: WHITE,
@@ -240,7 +243,7 @@ const SWATCHES: ReadonlyArray<SwatchSpec> = [
 function tintedLight(accent: string): ThemeColors {
   const canvas = mixHex(WHITE, accent, 0.045);
   const chrome = mixHex(WHITE, accent, 0.055);
-  const sidebar = mixHex(WHITE, accent, 0.07);
+  const sidebar = darken(mixHex(WHITE, accent, 0.085), 0.035);
   const muted = mixHex(WHITE, accent, 0.08);
   const border = mixHex("#e4e4e7", accent, 0.22);
   const action = relativeLuminance(accent) > 0.55 ? darken(accent, 0.08) : accent;
@@ -272,7 +275,7 @@ function tintedLight(accent: string): ThemeColors {
     messageActionForeground: onAction,
     messageActionHover: darken(action, 0.08),
     sidebar,
-    sidebarControlSurface: muted,
+    sidebarControlSurface: darken(sidebar, 0.03),
     sidebarRowHover: canvas,
     sidebarRowActive: WHITE,
     sidebarRowSelected: WHITE,

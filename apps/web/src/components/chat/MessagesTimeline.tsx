@@ -2284,6 +2284,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
               isExpandedToolGroup={row.isExpandedToolGroup}
               notes={row.notes}
               displayLabel={row.displayLabel}
+              live={row.live === true}
             />
           ) : null}
           {row.kind === "work-live" ? <LiveWorkEntryTimelineRow row={row} /> : null}

@@ -3,7 +3,6 @@ import type { HTMLAttributes, ImgHTMLAttributes } from "react";
 import caretLockupLargeDark from "./assets/caret-lockup-large-dark.svg";
 import caretLockupLargeLight from "./assets/caret-lockup-large-light.svg";
 import caretSilhouetteColour from "./assets/caret-silhouette-colour.svg";
-import caretSilhouettePaper from "./assets/caret-silhouette-colour-paper-tile.svg";
 
 type MarkProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt">;
 
@@ -14,17 +13,6 @@ export function CaretGlyph(props: MarkProps) {
       alt=""
       {...props}
       src={caretSilhouetteColour}
-      className={["rounded-[22%]", props.className].filter(Boolean).join(" ")}
-    />
-  );
-}
-
-export function CaretGlyphOnPaper(props: MarkProps) {
-  return (
-    <img
-      alt=""
-      {...props}
-      src={caretSilhouettePaper}
       className={["rounded-[22%]", props.className].filter(Boolean).join(" ")}
     />
   );
