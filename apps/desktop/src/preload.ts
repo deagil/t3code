@@ -58,6 +58,19 @@ if (clientPlatform === "darwin") {
   };
   window.addEventListener("DOMContentLoaded", syncWindowControlInset, { once: true });
   window.addEventListener("resize", syncWindowControlInset);
+
+  // Thread pop-outs are about:blank children. They stay solid even if the main window is glass.
+  try {
+    const isThreadPopoutWindow =
+      window.opener !== null || window.name.startsWith("t3-thread-popout:");
+    const reducedTransparencyQuery = window.matchMedia("(prefers-reduced-transparency: reduce)");
+    const syncDesktopSidebarGlass = () => {
+      const glass = !isThreadPopoutWindow && !reducedTransparencyQuery.matches;
+      document.documentElement.toggleAttribute("data-desktop-sidebar-glass", glass);
+    };
+    syncDesktopSidebarGlass();
+    reducedTransparencyQuery.addEventListener("change", syncDesktopSidebarGlass);
+  } catch {}
 }
 
 const syncHtmlFullscreen = () => {

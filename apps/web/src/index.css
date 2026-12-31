@@ -3272,3 +3272,59 @@ code {
     pointer-events: auto;
   }
 }
+
+/* macOS Electron only: preload sets this when native sidebar vibrancy is active.
+   Unlayered so it beats the base chrome fill and the sidebar's bg-sidebar utility.
+   Do not add backdrop-filter here; the window already composites the desktop. */
+html[data-desktop-sidebar-glass] {
+  --sidebar-glass-fill: var(--sidebar);
+  --sidebar-glass-fill-amount: 76%;
+}
+
+/* Swatch sidebars mix only 7–12% accent into an almost-white/black fill, which
+   disappears on glass. These keep the iMac-like colour without painting chat. */
+html[data-desktop-sidebar-glass][data-theme-id="caret-yellow"],
+html[data-desktop-sidebar-glass][data-theme-id="caret-red"],
+html[data-desktop-sidebar-glass][data-theme-id="caret-orange"],
+html[data-desktop-sidebar-glass][data-theme-id="caret-green"],
+html[data-desktop-sidebar-glass][data-theme-id="caret-blue"],
+html[data-desktop-sidebar-glass][data-theme-id="caret-purple"],
+html[data-desktop-sidebar-glass][data-theme-id="caret-graphite"] {
+  --sidebar-glass-fill: color-mix(in oklab, var(--accent) 38%, var(--sidebar));
+  --sidebar-glass-fill-amount: 70%;
+}
+
+html[data-desktop-sidebar-glass],
+html[data-desktop-sidebar-glass] body,
+html[data-desktop-sidebar-glass] #root {
+  background-color: transparent;
+}
+
+html[data-desktop-sidebar-glass] body {
+  background-image: none;
+}
+
+html[data-desktop-sidebar-glass] #boot-shell {
+  background-color: var(--boot-background, #fcfcfc);
+}
+
+html[data-desktop-sidebar-glass].dark #boot-shell {
+  background-color: var(--boot-background, #0a0a0a);
+}
+
+html[data-desktop-sidebar-glass] [data-app-sidebar] [data-slot="sidebar-inner"] {
+  background-color: color-mix(
+    in srgb,
+    var(--sidebar-glass-fill) var(--sidebar-glass-fill-amount),
+    transparent
+  );
+}
+
+html[data-desktop-sidebar-glass]:has(body[data-thread-popout]),
+html[data-desktop-sidebar-glass] body[data-thread-popout] {
+  background-color: var(--app-chrome-background);
+}
+
+html[data-desktop-sidebar-glass] body[data-thread-popout] {
+  background-image: var(--surface-grain);
+}

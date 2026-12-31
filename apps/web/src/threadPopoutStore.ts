@@ -199,9 +199,15 @@ function mirrorDocumentStyles(child: Document): () => void {
   const syncRoot = () => {
     const source = document.documentElement;
     for (const name of child.documentElement.getAttributeNames()) {
+      if (name === "data-desktop-sidebar-glass") {
+        child.documentElement.removeAttribute(name);
+        continue;
+      }
       if (!source.hasAttribute(name)) child.documentElement.removeAttribute(name);
     }
     for (const name of source.getAttributeNames()) {
+      // Glass is a main-window surface. Copying it would make the pop-out chrome see-through.
+      if (name === "data-desktop-sidebar-glass") continue;
       child.documentElement.setAttribute(name, source.getAttribute(name) ?? "");
     }
     child.documentElement.classList.toggle("wco", overlay?.visible === true);
@@ -323,6 +329,7 @@ export async function openThreadPopout(
     const child = window.open("about:blank", name, "popup");
     if (child === null) return false;
     makeNodesWithThisDocument(child.document);
+    child.document.body.toggleAttribute("data-thread-popout", true);
     trackPenPresses(child.document);
     trackInputWindow(child);
     const stopMirroringDocument = mirrorDocumentStyles(child.document);

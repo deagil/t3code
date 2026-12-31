@@ -30,6 +30,9 @@ vi.mock("electron", async (importOriginal) => ({
     ]),
     getDisplayMatching: vi.fn(() => ({ workAreaSize: { width: 1024, height: 1040 } })),
   },
+  nativeTheme: {
+    prefersReducedTransparency: false,
+  },
 }));
 
 const trayHost = vi.hoisted(() => ({ available: true }));
@@ -142,6 +145,7 @@ function makeFakeBrowserWindow() {
     }),
     restore: vi.fn(),
     setBackgroundColor: vi.fn(),
+    setVibrancy: vi.fn(),
     setAutoHideCursor: vi.fn(),
     setBounds: vi.fn(),
     setFullScreen: vi.fn(),
@@ -1125,6 +1129,8 @@ describe("DesktopWindow", () => {
           [options?.width, options?.height, options?.titleBarStyle],
           [1024, 800, "hiddenInset"],
         );
+        assert.equal(options?.backgroundColor, "#ffffff");
+        assert.equal(options?.vibrancy, undefined);
         assert.deepEqual(openHandler(popout), { action: "deny" });
 
         const answerPermission = vi.mocked(
@@ -1187,6 +1193,29 @@ describe("DesktopWindow", () => {
           [SNAP_SHOT_EVENT_CHANNEL, { type: "failed", id: captureTwo }],
         ]);
       }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("creates the darwin main window with sidebar vibrancy and a clear background", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const createdWindowOptions: Array<Electron.BrowserWindowConstructorOptions> = [];
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+        createdWindowOptions,
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.createMain;
+      }).pipe(Effect.provide(layer));
+
+      assert.equal(createdWindowOptions.length, 1);
+      assert.equal(createdWindowOptions[0]?.vibrancy, "sidebar");
+      assert.equal(createdWindowOptions[0]?.backgroundColor, undefined);
+      assert.equal(createdWindowOptions[0]?.transparent, undefined);
     }),
   );
 

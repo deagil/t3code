@@ -282,6 +282,13 @@ function resolveBrowserChromeSurface(): HTMLElement {
   );
 }
 
+function desktopSidebarGlassActive(): boolean {
+  return (
+    document.documentElement.hasAttribute("data-desktop-sidebar-glass") &&
+    document.body?.hasAttribute("data-thread-popout") !== true
+  );
+}
+
 export function syncBrowserChromeTheme() {
   if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return;
   const rootStyles = getComputedStyle(document.documentElement);
@@ -295,8 +302,14 @@ export function syncBrowserChromeTheme() {
   const backgroundColor = themeChromeColor ?? surfaceColor ?? fallbackColor;
   if (!backgroundColor) return;
 
-  document.documentElement.style.backgroundColor = backgroundColor;
-  document.body.style.backgroundColor = backgroundColor;
+  // Inline chrome colours hide native vibrancy; keep them only when glass is off.
+  if (desktopSidebarGlassActive()) {
+    document.documentElement.style.backgroundColor = "transparent";
+    document.body.style.backgroundColor = "transparent";
+  } else {
+    document.documentElement.style.backgroundColor = backgroundColor;
+    document.body.style.backgroundColor = backgroundColor;
+  }
   const themeColorMetas = document.querySelectorAll<HTMLMetaElement>(
     `meta[name="${THEME_COLOR_META_NAME}"]`,
   );
@@ -385,6 +398,12 @@ function syncDesktopTheme({
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
+  new MutationObserver(() => {
+    syncBrowserChromeTheme();
+  }).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-desktop-sidebar-glass"],
+  });
   let failed = false;
   const initial = readSnapshot({
     onReadFailure: () => {
