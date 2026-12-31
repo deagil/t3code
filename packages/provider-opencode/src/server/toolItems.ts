@@ -7,10 +7,12 @@ import {
   commandDescription,
   formatReadToolLabel,
   formatSearchToolLabel,
+  withToolCallDescription,
 } from "@t3tools/shared/toolActivity";
 import {
   MAX_TOOL_OUTPUT_IMAGES,
   readToolOutputImage,
+  SEND_MESSAGE_TOOL_NAME,
   SEND_TO_USER_TOOL_NAME,
   sentMessageFromToolItem,
   type ToolOutputImage,
@@ -247,8 +249,19 @@ export function openCodeCodeModeHtmlRenders(
 export function openCodeCodeModeSentMessages(
   completedMetadata: unknown,
   mcpServerName: string,
-): ReadonlyArray<{ readonly index: number; readonly input: Record<string, unknown> }> {
-  return openCodeCodeModeToolCalls(completedMetadata, mcpServerName, SEND_TO_USER_TOOL_NAME);
+): ReadonlyArray<{
+  readonly index: number;
+  readonly input: Record<string, unknown>;
+  readonly toolName: string;
+}> {
+  return [
+    ...openCodeCodeModeToolCalls(completedMetadata, mcpServerName, SEND_TO_USER_TOOL_NAME).map(
+      (call) => ({ ...call, toolName: SEND_TO_USER_TOOL_NAME }),
+    ),
+    ...openCodeCodeModeToolCalls(completedMetadata, mcpServerName, SEND_MESSAGE_TOOL_NAME).map(
+      (call) => ({ ...call, toolName: SEND_MESSAGE_TOOL_NAME }),
+    ),
+  ].toSorted((left, right) => left.index - right.index);
 }
 
 const MAX_JSON_STRING_UNWRAP_DEPTH = 4;
@@ -366,121 +379,129 @@ export function openCodeToolTurnItem(
   },
 ): OrchestrationV2TurnItem {
   const { input, output } = tool;
-  switch (openCodeToolProjectionKind(tool.name)) {
-    case "command_execution": {
-      const exitCode = recordNumber(tool.completedMetadata, "exit", "exitCode");
-      return {
-        ...base,
-        type: "command_execution",
-        input: recordString(input, "command", "cmd") ?? stableJson(input),
-        ...commandDescription(input),
-        ...(output === undefined ? {} : { output }),
-        ...(exitCode === undefined ? {} : { exitCode }),
-      };
+  const kind = openCodeToolProjectionKind(tool.name);
+  const item = ((): OrchestrationV2TurnItem => {
+    switch (kind) {
+      case "command_execution": {
+        const exitCode = recordNumber(tool.completedMetadata, "exit", "exitCode");
+        return {
+          ...base,
+          type: "command_execution",
+          input: recordString(input, "command", "cmd") ?? stableJson(input),
+          ...commandDescription(input),
+          ...(output === undefined ? {} : { output }),
+          ...(exitCode === undefined ? {} : { exitCode }),
+        };
+      }
+      case "file_change": {
+        const oldStr = recordText(input, "oldString", "oldText");
+        const newStr = recordText(input, "newString", "content", "newText");
+        const filePatches = openCodeFilePatches(tool.completedMetadata);
+        const diffStr =
+          recordString(tool.completedMetadata, "diff", "patch") ??
+          filePatches.diffStr ??
+          (base.status === "failed" && output?.trim() ? output : undefined);
+        const isPatch = tool.name === "apply_patch" || tool.name === "patch";
+        const files = isPatch ? patchChanges(tool.completedMetadata) : [];
+        // Clients read the diff of a lone add or delete change as raw file contents.
+        const lone = files.length === 1 && ["add", "delete"].includes(files[0]?.operation ?? "");
+        const changes = lone ? [] : files;
+        const operation = lone
+          ? files[0]?.operation === "add"
+            ? "create"
+            : "delete"
+          : (filePatches.operation ??
+            statuslessFileOperation(tool.name, input, tool.completedMetadata));
+        return {
+          ...base,
+          type: "file_change",
+          fileName:
+            recordString(input, "filePath", "path", "file") ??
+            files[0]?.path ??
+            filePatches.path ??
+            (isPatch && (base.status === "running" || base.status === "failed")
+              ? singlePatchPath(input)
+              : undefined) ??
+            tool.name,
+          ...(oldStr === undefined ? {} : { oldStr }),
+          ...(newStr === undefined ? {} : { newStr }),
+          ...(diffStr === undefined ? {} : { diffStr }),
+          ...(filePatches.additions === undefined ? {} : { additions: filePatches.additions }),
+          ...(filePatches.deletions === undefined ? {} : { deletions: filePatches.deletions }),
+          ...(operation === undefined || changes.length > 1 ? {} : { operation }),
+          ...(changes.length === 0 ? {} : { changes }),
+        };
+      }
+      case "file_search": {
+        const query = recordString(input, "pattern", "query");
+        const path = recordString(input, "path", "filePath");
+        const pattern = query ?? path;
+        const searchRoot = (path ?? pattern)?.trim();
+        // Glob lists paths, and a filename like `rules:12:strict.ts` reads as a grep match.
+        const isListing = tool.name.toLowerCase().includes("glob");
+        return {
+          ...base,
+          title:
+            formatSearchToolLabel(
+              isListing && query !== undefined
+                ? { globPattern: query, path }
+                : { input, ...(pattern === undefined ? {} : { pattern }) },
+            ) ?? base.title,
+          type: "file_search",
+          ...(pattern === undefined ? {} : { pattern }),
+          ...(!output?.trim() || searchRoot === undefined
+            ? {}
+            : {
+                results: [
+                  ...((isListing ? undefined : parseGrepOutput(output, searchRoot)) ?? [
+                    { fileName: searchRoot, preview: searchPreview(output) },
+                  ]),
+                ],
+              }),
+        };
+      }
+      case "web_search": {
+        const pattern = recordString(input, "query", "url", "pattern");
+        const url = recordString(input, "url")?.trim();
+        return {
+          ...base,
+          type: "web_search",
+          ...(pattern === undefined ? {} : { patterns: [pattern] }),
+          ...(!output?.trim()
+            ? {}
+            : {
+                results: [
+                  {
+                    ...(url === undefined ? {} : { url }),
+                    snippet: searchPreview(output),
+                  },
+                ],
+              }),
+        };
+      }
+      case "dynamic_tool": {
+        const readPath = recordString(input, "filePath", "path", "file");
+        const cleanedOutput =
+          tool.name === "read" && output !== undefined ? nativeReadOutput(output) : output;
+        return {
+          ...base,
+          title:
+            tool.name.toLowerCase() === "read" && readPath !== undefined
+              ? formatReadToolLabel(readPath)
+              : base.title,
+          type: "dynamic_tool",
+          toolName: tool.name,
+          input,
+          ...(cleanedOutput === undefined && !tool.files?.length
+            ? {}
+            : { output: openCodeToolOutput(cleanedOutput, tool.files) }),
+        };
+      }
+      default: {
+        const exhaustive: never = kind;
+        return exhaustive;
+      }
     }
-    case "file_change": {
-      const oldStr = recordText(input, "oldString", "oldText");
-      const newStr = recordText(input, "newString", "content", "newText");
-      const filePatches = openCodeFilePatches(tool.completedMetadata);
-      const diffStr =
-        recordString(tool.completedMetadata, "diff", "patch") ??
-        filePatches.diffStr ??
-        (base.status === "failed" && output?.trim() ? output : undefined);
-      const isPatch = tool.name === "apply_patch" || tool.name === "patch";
-      const files = isPatch ? patchChanges(tool.completedMetadata) : [];
-      // Clients read the diff of a lone add or delete change as raw file contents.
-      const lone = files.length === 1 && ["add", "delete"].includes(files[0]?.operation ?? "");
-      const changes = lone ? [] : files;
-      const operation = lone
-        ? files[0]?.operation === "add"
-          ? "create"
-          : "delete"
-        : (filePatches.operation ??
-          statuslessFileOperation(tool.name, input, tool.completedMetadata));
-      return {
-        ...base,
-        type: "file_change",
-        fileName:
-          recordString(input, "filePath", "path", "file") ??
-          files[0]?.path ??
-          filePatches.path ??
-          (isPatch && (base.status === "running" || base.status === "failed")
-            ? singlePatchPath(input)
-            : undefined) ??
-          tool.name,
-        ...(oldStr === undefined ? {} : { oldStr }),
-        ...(newStr === undefined ? {} : { newStr }),
-        ...(diffStr === undefined ? {} : { diffStr }),
-        ...(filePatches.additions === undefined ? {} : { additions: filePatches.additions }),
-        ...(filePatches.deletions === undefined ? {} : { deletions: filePatches.deletions }),
-        ...(operation === undefined || changes.length > 1 ? {} : { operation }),
-        ...(changes.length === 0 ? {} : { changes }),
-      };
-    }
-    case "file_search": {
-      const query = recordString(input, "pattern", "query");
-      const path = recordString(input, "path", "filePath");
-      const pattern = query ?? path;
-      const searchRoot = (path ?? pattern)?.trim();
-      // Glob lists paths, and a filename like `rules:12:strict.ts` reads as a grep match.
-      const isListing = tool.name.toLowerCase().includes("glob");
-      return {
-        ...base,
-        title:
-          formatSearchToolLabel(
-            isListing && query !== undefined
-              ? { globPattern: query, path }
-              : { input, ...(pattern === undefined ? {} : { pattern }) },
-          ) ?? base.title,
-        type: "file_search",
-        ...(pattern === undefined ? {} : { pattern }),
-        ...(!output?.trim() || searchRoot === undefined
-          ? {}
-          : {
-              results: [
-                ...((isListing ? undefined : parseGrepOutput(output, searchRoot)) ?? [
-                  { fileName: searchRoot, preview: searchPreview(output) },
-                ]),
-              ],
-            }),
-      };
-    }
-    case "web_search": {
-      const pattern = recordString(input, "query", "url", "pattern");
-      const url = recordString(input, "url")?.trim();
-      return {
-        ...base,
-        type: "web_search",
-        ...(pattern === undefined ? {} : { patterns: [pattern] }),
-        ...(!output?.trim()
-          ? {}
-          : {
-              results: [
-                {
-                  ...(url === undefined ? {} : { url }),
-                  snippet: searchPreview(output),
-                },
-              ],
-            }),
-      };
-    }
-    case "dynamic_tool": {
-      const readPath = recordString(input, "filePath", "path", "file");
-      const cleanedOutput =
-        tool.name === "read" && output !== undefined ? nativeReadOutput(output) : output;
-      return {
-        ...base,
-        title:
-          tool.name.toLowerCase() === "read" && readPath !== undefined
-            ? formatReadToolLabel(readPath)
-            : base.title,
-        type: "dynamic_tool",
-        toolName: tool.name,
-        input,
-        ...(cleanedOutput === undefined && !tool.files?.length
-          ? {}
-          : { output: openCodeToolOutput(cleanedOutput, tool.files) }),
-      };
-    }
-  }
+  })();
+  return withToolCallDescription(item, input, tool.name);
 }

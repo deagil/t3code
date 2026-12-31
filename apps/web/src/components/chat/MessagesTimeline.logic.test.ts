@@ -967,6 +967,63 @@ describe("deriveMessagesTimelineRows", () => {
     });
   });
 
+  it("breaks live activity at a send_message so earlier tools stay in their own block", () => {
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: [
+        {
+          id: "before-entry",
+          kind: "work",
+          createdAt: "2026-01-01T00:00:05Z",
+          entry: {
+            id: "before",
+            createdAt: "2026-01-01T00:00:05Z",
+            runId: "turn-1" as never,
+            label: "Read auth.ts",
+            requestKind: "file-read",
+            tone: "tool",
+            toolLifecycleStatus: "completed",
+          },
+        },
+        {
+          id: "sent-entry",
+          kind: "sent-message",
+          createdAt: "2026-01-01T00:00:06Z",
+          runId: "turn-1" as never,
+          text: "I'll check the auth flow, then patch the expiry.",
+        },
+        {
+          id: "after-entry",
+          kind: "work",
+          createdAt: "2026-01-01T00:00:07Z",
+          entry: {
+            id: "after",
+            createdAt: "2026-01-01T00:00:07Z",
+            runId: "turn-1" as never,
+            label: "Running tests",
+            command: "vp test jwt.test.ts",
+            requestKind: "command",
+            tone: "tool",
+            toolLifecycleStatus: "inProgress",
+          },
+        },
+      ],
+      latestRun: {
+        runId: "turn-1" as never,
+        status: "running",
+        startedAt: "2026-01-01T00:00:00Z",
+        completedAt: null,
+      },
+      isWorking: true,
+      activeTurnStartedAt: "2026-01-01T00:00:00Z",
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+    expect(rows.map((row) => row.kind)).toEqual(["working", "work", "sent-message", "work-live"]);
+    expect(rows.find((row) => row.kind === "work-live")).toMatchObject({
+      groupedEntries: [{ id: "after" }],
+    });
+  });
+
   it("names the running command while a Read sent with it waits its turn", () => {
     const work = (id: string, second: number, entry: Partial<WorkLogEntry>) => {
       const createdAt = `2026-01-01T00:00:0${second}Z`;

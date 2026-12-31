@@ -39,9 +39,50 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+const INTENT_LABEL_SKIP_TOOLS = new Set(["generateimage", "generate_image", "task", "agent"]);
+
+function trimmedIntentLabel(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** Agent-written intent for a tool call: `explanation`, then `description`. */
+export function toolCallIntentLabel(
+  toolName: string | null | undefined,
+  input: unknown,
+): string | undefined {
+  const record = asRecord(input);
+  if (record === undefined) return undefined;
+  const explanation = trimmedIntentLabel(record.explanation);
+  if (explanation !== undefined) return explanation;
+  const normalized =
+    toolName
+      ?.trim()
+      .toLowerCase()
+      .replaceAll(/[^a-z0-9_]/g, "") ?? "";
+  if (INTENT_LABEL_SKIP_TOOLS.has(normalized)) return undefined;
+  return trimmedIntentLabel(record.description);
+}
+
+export function toolCallDescriptionFields(
+  input: unknown,
+  toolName?: string | null,
+): { description: string } | Record<string, never> {
+  const description = toolCallIntentLabel(toolName, input);
+  return description === undefined ? {} : { description };
+}
+
 export function commandDescription(input: unknown) {
-  const description = asRecord(input)?.description;
-  return typeof description === "string" && description.trim() ? { description } : {};
+  return toolCallDescriptionFields(input);
+}
+
+export function withToolCallDescription<T extends object>(
+  item: T,
+  input: unknown,
+  toolName?: string | null,
+): T {
+  return { ...item, ...toolCallDescriptionFields(input, toolName) };
 }
 
 function asTrimmedString(value: unknown): string | undefined {

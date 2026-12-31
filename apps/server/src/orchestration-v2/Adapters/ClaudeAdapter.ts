@@ -19,6 +19,7 @@ import {
   dynamicToolTitle,
   formatReadToolLabel,
   formatSearchToolLabel,
+  withToolCallDescription,
 } from "@t3tools/shared/toolActivity";
 import { field, text } from "../unknownField.ts";
 import { shouldPrepareBackgroundCompaction } from "../BackgroundCompaction.ts";
@@ -3100,7 +3101,7 @@ const CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS = `
 const CLAUDE_SEND_TO_USER_INSTRUCTIONS = `
 ### Text the user must read mid-turn
 
-Text you write before a tool call may reach the user only as a one-line summary. When the user must read something in full before your turn ends, such as a draft, a code block, or what a question you're about to ask refers to, send it with \`send_to_user\`. Put everything else in your final reply.
+Text you write before a tool call may reach the user only as a one-line summary. When the user must read something in full before your turn ends, such as a draft, a code block, or what a question you're about to ask refers to, send it with \`send_to_user\`. For a short status of what you're about to do, call \`send_message\`. Put everything else in your final reply.
 `;
 
 // Claude reads a CLAUDE.md that names a missing browser CLI as the user asking for it, and installs it.
@@ -3441,6 +3442,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__html_preview",
   "mcp__t3-code__html_render",
   "mcp__t3-code__send_to_user",
+  "mcp__t3-code__send_message",
   "mcp__t3-code__t3_submit_output",
 ];
 
@@ -7149,6 +7151,7 @@ const CLAUDE_BOOKKEEPING_TOOL_NAMES = new Set([
   "ToolSearch",
   "SendUserMessage",
   `mcp__t3-code__${SEND_TO_USER_TOOL_NAME}`,
+  "mcp__t3-code__send_message",
 ]);
 // A forked skill's or stopped agent's notification summary only repeats its title.
 function claudeNotificationResult(
@@ -9832,7 +9835,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                       input: claudeNativeToolInputValue(input.toolInput),
                       ...(outputValue === undefined ? {} : { output: outputValue }),
                     };
-          return { node, turnItem };
+          return {
+            node,
+            turnItem: withToolCallDescription(turnItem, nativeToolInput, input.toolName),
+          };
         };
 
         const emitToolCallArtifacts = Effect.fnUntraced(function* (artifacts: {

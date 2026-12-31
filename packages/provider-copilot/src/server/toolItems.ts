@@ -3,7 +3,11 @@ import type {
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
-import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivity";
+import {
+  formatReadToolLabel,
+  formatSearchToolLabel,
+  withToolCallDescription,
+} from "@t3tools/shared/toolActivity";
 
 import type { CopilotEventOf, CopilotTodo } from "./sdk.ts";
 
@@ -134,118 +138,121 @@ export function copilotToolItem(
   const args = record(start.arguments);
   const text = outputText(tool);
   const edits = complete?.fileEdits ?? [];
-  if (start.mcpServerName !== undefined) {
-    const toolName = start.mcpToolName ?? start.toolName;
-    return {
-      ...base,
-      type: "dynamic_tool",
-      ...mcpToolPresentation({
-        serverName: start.mcpServerName,
-        toolName,
-        serverDisplayName: start.mcpServerDisplayName,
-      }),
-      toolName: `mcp__${start.mcpServerName}__${toolName}`,
-      input: args,
-      ...(complete === undefined
-        ? {}
-        : {
-            output:
-              complete.result?.contents === undefined
-                ? text
-                : {
-                    content: complete.result.contents,
-                    ...(complete.result.structuredContent === undefined
-                      ? {}
-                      : { structuredContent: complete.result.structuredContent }),
-                  },
-          }),
-    };
-  }
-  if (isShellTool(start.toolName)) {
-    const truncated = truncatedOutput(tool);
-    const output = truncated?.output ?? withoutShellMarkers(text);
-    const description = nonBlank(args.description);
-    return {
-      ...base,
-      type: "command_execution",
-      input: typeof args.command === "string" ? args.command : "",
-      ...(description === undefined ? {} : { description }),
-      ...(output.length === 0 ? {} : { output }),
-      ...(truncated === undefined ? {} : { savedOutputPath: truncated.path }),
-      ...(complete?.shellExecution?.exitCode === undefined
-        ? {}
-        : { exitCode: complete.shellExecution.exitCode }),
-    };
-  }
-  if (EDIT_TOOLS.has(start.toolName) || edits.length > 0) {
-    const diff = (
-      complete === undefined
-        ? tool.proposedDiff
-        : complete.success
-          ? complete.result?.detailedContent
-          : undefined
-    )?.trim();
-    const operation =
-      edits.length === 1
-        ? edits[0]?.kind
-        : start.toolName === "create"
-          ? "create"
-          : start.toolName === "edit"
-            ? "edit"
-            : undefined;
-    return {
-      ...base,
-      type: "file_change",
-      fileName: nonBlank(edits[0]?.path) ?? toolPath(start) ?? start.toolName,
-      ...(operation === undefined ? {} : { operation: fileOperation(operation) }),
-      ...(edits.length > 1
-        ? { changes: edits.map(({ kind, path }) => ({ operation: fileOperation(kind), path })) }
-        : {}),
-      ...(diff?.startsWith("diff --git ")
-        ? { ...diffCounts(diff), diffStr: diff }
-        : complete?.success === false && text.trim().length > 0
-          ? { diffStr: text }
+  const item = ((): OrchestrationV2TurnItem => {
+    if (start.mcpServerName !== undefined) {
+      const toolName = start.mcpToolName ?? start.toolName;
+      return {
+        ...base,
+        type: "dynamic_tool",
+        ...mcpToolPresentation({
+          serverName: start.mcpServerName,
+          toolName,
+          serverDisplayName: start.mcpServerDisplayName,
+        }),
+        toolName: `mcp__${start.mcpServerName}__${toolName}`,
+        input: args,
+        ...(complete === undefined
+          ? {}
+          : {
+              output:
+                complete.result?.contents === undefined
+                  ? text
+                  : {
+                      content: complete.result.contents,
+                      ...(complete.result.structuredContent === undefined
+                        ? {}
+                        : { structuredContent: complete.result.structuredContent }),
+                    },
+            }),
+      };
+    }
+    if (isShellTool(start.toolName)) {
+      const truncated = truncatedOutput(tool);
+      const output = truncated?.output ?? withoutShellMarkers(text);
+      const description = nonBlank(args.description);
+      return {
+        ...base,
+        type: "command_execution",
+        input: typeof args.command === "string" ? args.command : "",
+        ...(description === undefined ? {} : { description }),
+        ...(output.length === 0 ? {} : { output }),
+        ...(truncated === undefined ? {} : { savedOutputPath: truncated.path }),
+        ...(complete?.shellExecution?.exitCode === undefined
+          ? {}
+          : { exitCode: complete.shellExecution.exitCode }),
+      };
+    }
+    if (EDIT_TOOLS.has(start.toolName) || edits.length > 0) {
+      const diff = (
+        complete === undefined
+          ? tool.proposedDiff
+          : complete.success
+            ? complete.result?.detailedContent
+            : undefined
+      )?.trim();
+      const operation =
+        edits.length === 1
+          ? edits[0]?.kind
+          : start.toolName === "create"
+            ? "create"
+            : start.toolName === "edit"
+              ? "edit"
+              : undefined;
+      return {
+        ...base,
+        type: "file_change",
+        fileName: nonBlank(edits[0]?.path) ?? toolPath(start) ?? start.toolName,
+        ...(operation === undefined ? {} : { operation: fileOperation(operation) }),
+        ...(edits.length > 1
+          ? { changes: edits.map(({ kind, path }) => ({ operation: fileOperation(kind), path })) }
           : {}),
-      ...(start.toolName === "create" && typeof args.file_text === "string"
-        ? { newStr: args.file_text }
-        : {}),
-    };
-  }
-  if (SEARCH_TOOLS.has(start.toolName)) {
-    const pattern = nonBlank(args.pattern);
+        ...(diff?.startsWith("diff --git ")
+          ? { ...diffCounts(diff), diffStr: diff }
+          : complete?.success === false && text.trim().length > 0
+            ? { diffStr: text }
+            : {}),
+        ...(start.toolName === "create" && typeof args.file_text === "string"
+          ? { newStr: args.file_text }
+          : {}),
+      };
+    }
+    if (SEARCH_TOOLS.has(start.toolName)) {
+      const pattern = nonBlank(args.pattern);
+      return {
+        ...base,
+        title:
+          formatSearchToolLabel({ input: args, ...(pattern === undefined ? {} : { pattern }) }) ??
+          null,
+        type: "file_search",
+        ...(pattern === undefined ? {} : { pattern }),
+        ...(complete === undefined || text.trim().length === 0
+          ? {}
+          : { results: [{ fileName: nonBlank(args.path) ?? ".", preview: text }] }),
+      };
+    }
+    if (WEB_TOOLS.has(start.toolName)) {
+      const url = nonBlank(args.url);
+      const pattern = url ?? nonBlank(args.query);
+      return {
+        ...base,
+        type: "web_search",
+        ...(pattern === undefined ? {} : { patterns: [pattern] }),
+        ...(complete === undefined || text.trim().length === 0
+          ? {}
+          : { results: [{ ...(url === undefined ? {} : { url }), snippet: text }] }),
+      };
+    }
+    const readPath = start.toolName === "view" ? nonBlank(args.path) : undefined;
     return {
       ...base,
-      title:
-        formatSearchToolLabel({ input: args, ...(pattern === undefined ? {} : { pattern }) }) ??
-        null,
-      type: "file_search",
-      ...(pattern === undefined ? {} : { pattern }),
-      ...(complete === undefined || text.trim().length === 0
-        ? {}
-        : { results: [{ fileName: nonBlank(args.path) ?? ".", preview: text }] }),
+      title: readPath === undefined ? (start.toolTitle ?? null) : formatReadToolLabel(readPath),
+      type: "dynamic_tool",
+      toolName: readPath === undefined ? start.toolName : "Read",
+      input: start.arguments ?? {},
+      ...(complete === undefined ? {} : { output: text }),
     };
-  }
-  if (WEB_TOOLS.has(start.toolName)) {
-    const url = nonBlank(args.url);
-    const pattern = url ?? nonBlank(args.query);
-    return {
-      ...base,
-      type: "web_search",
-      ...(pattern === undefined ? {} : { patterns: [pattern] }),
-      ...(complete === undefined || text.trim().length === 0
-        ? {}
-        : { results: [{ ...(url === undefined ? {} : { url }), snippet: text }] }),
-    };
-  }
-  const readPath = start.toolName === "view" ? nonBlank(args.path) : undefined;
-  return {
-    ...base,
-    title: readPath === undefined ? (start.toolTitle ?? null) : formatReadToolLabel(readPath),
-    type: "dynamic_tool",
-    toolName: readPath === undefined ? start.toolName : "Read",
-    input: start.arguments ?? {},
-    ...(complete === undefined ? {} : { output: text }),
-  };
+  })();
+  return withToolCallDescription(item, args, start.toolName);
 }
 
 export const copilotTodoSteps = (

@@ -256,6 +256,19 @@ describe("workActivity", () => {
     });
     expect(liveIntentGroup([plan, read])?.heading).toBe("Add a clamp helper");
     expect(
+      liveIntentGroup([
+        plan,
+        tool("labeled-read", {
+          itemType: "dynamic_tool",
+          requestKind: "file-read",
+          structuredPayload: {
+            type: "dynamic_tool",
+            description: "Reading the package manifest",
+          } as never,
+        }),
+      ])?.heading,
+    ).toBe("Reading the package manifest");
+    expect(
       workActivitySteps([plan, read]).flatMap((step) =>
         step.kind === "group" ? step.group.entries.map((entry) => entry.id) : [],
       ),
@@ -304,6 +317,52 @@ describe("workActivity", () => {
         }),
       ]),
     ).toEqual([{ name: "src/math.ts", additions: 4, deletions: 0 }]);
+  });
+
+  it("uses the latest agent label as the heading and groups consecutive matching labels", () => {
+    const steps = workActivitySteps([
+      tool("read", {
+        itemType: "dynamic_tool",
+        requestKind: "file-read",
+        structuredPayload: {
+          type: "dynamic_tool",
+          description: "Reading how AreaLight is implemented",
+        } as never,
+      }),
+      tool("grep", {
+        itemType: "file_search",
+        requestKind: "file-search",
+        structuredPayload: {
+          type: "file_search",
+          description: "Reading how AreaLight is implemented",
+        } as never,
+      }),
+      tool("edit", {
+        itemType: "file_change",
+        requestKind: "file-change",
+        structuredPayload: {
+          type: "file_change",
+          description: "Updating the light shader",
+        } as never,
+      }),
+    ]);
+    expect(steps.map((step) => (step.kind === "group" ? step.group.heading : step.kind))).toEqual([
+      "Reading how AreaLight is implemented",
+      "Updating the light shader",
+    ]);
+    expect(
+      liveIntentGroup(
+        [
+          tool("read", {
+            itemType: "dynamic_tool",
+            structuredPayload: { type: "dynamic_tool" } as never,
+          }),
+        ],
+        [],
+        undefined,
+        { planHeading: "Fix token expiry" },
+      )?.heading,
+    ).toBe("Fix token expiry");
   });
 
   it("collects edited file chips with combined diffs", () => {

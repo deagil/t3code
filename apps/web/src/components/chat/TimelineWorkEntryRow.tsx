@@ -101,7 +101,7 @@ import { ToolTiles } from "./ToolTiles";
 
 const NO_TARGET = Atom.make(null);
 
-export function useThreadReadTarget(
+function useThreadReadTarget(
   entry: TimelineWorkEntry,
   sourceEnvironmentId: EnvironmentId,
   canNavigate: boolean,
@@ -156,7 +156,7 @@ function threadReadStatus(
   return null;
 }
 
-export function threadReadLabel(
+function threadReadLabel(
   label: string,
   entry: TimelineWorkEntry,
   target: ReturnType<typeof useThreadReadTarget>,
@@ -183,7 +183,7 @@ export function threadReadLabel(
   };
 }
 
-export function ThreadReadLabel({
+function ThreadReadLabel({
   label,
   linked,
 }: {
@@ -320,7 +320,7 @@ function ReasoningTraceEntry({
   );
 }
 
-export function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<TimelineWorkEntry> }) {
+function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<TimelineWorkEntry> }) {
   const { isWorking, latestRunId } = use(TimelineRowActivityCtx);
   const isStreaming = (entry: TimelineWorkEntry) =>
     isWorking && entry.runId === latestRunId && entry.toolLifecycleStatus === "inProgress";

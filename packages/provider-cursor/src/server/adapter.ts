@@ -10,7 +10,11 @@ import type {
 } from "@cursor/sdk";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivity";
+import {
+  formatReadToolLabel,
+  formatSearchToolLabel,
+  withToolCallDescription,
+} from "@t3tools/shared/toolActivity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { mcpServerVariableRecord } from "@t3tools/contracts/agentTools";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -701,6 +705,10 @@ function nestedToolCallFromEnvelope(
     return undefined;
   }
   const args = unknownRecord(call.args) ?? {};
+  const intentFields = {
+    ...(typeof args.description === "string" ? { description: args.description } : {}),
+    ...(typeof args.explanation === "string" ? { explanation: args.explanation } : {}),
+  };
 
   switch (wrapperName) {
     case "readToolCall": {
@@ -715,7 +723,7 @@ function nestedToolCallFromEnvelope(
         callId,
         toolCall: {
           type: "read",
-          args: { path },
+          args: { path, ...intentFields },
           result: nestedToolResult(call.result, (value) => ({
             content: typeof value.content === "string" ? value.content : "",
             totalLines: typeof value.totalLines === "number" ? value.totalLines : 0,
@@ -734,6 +742,7 @@ function nestedToolCallFromEnvelope(
             ...(typeof args.targetDirectory === "string"
               ? { targetDirectory: args.targetDirectory }
               : {}),
+            ...intentFields,
           },
           result: nestedToolResult(call.result, (value) => ({
             files: Array.isArray(value.files)
@@ -760,6 +769,7 @@ function nestedToolCallFromEnvelope(
               : {}),
             ...(typeof args.offset === "number" ? { offset: args.offset } : {}),
             ...(typeof args.multiline === "boolean" ? { multiline: args.multiline } : {}),
+            ...intentFields,
           },
           result: nestedToolResult(call.result, (value) => ({
             workspaceResults: nestedGrepWorkspaceResults(value),
@@ -779,7 +789,7 @@ function nestedToolCallFromEnvelope(
         callId,
         toolCall: {
           type: "shell",
-          args: { command },
+          args: { command, ...intentFields },
           result: nestedToolResult(call.result, (value) => ({
             stdout: typeof value.stdout === "string" ? value.stdout : "",
             stderr: typeof value.stderr === "string" ? value.stderr : "",
@@ -795,7 +805,7 @@ function nestedToolCallFromEnvelope(
         callId,
         toolCall: {
           type: "ls",
-          args: { path: typeof args.path === "string" ? args.path : "" },
+          args: { path: typeof args.path === "string" ? args.path : "", ...intentFields },
           result: nestedToolResult(call.result, (value) => ({
             directoryTreeRoot: nestedLsDirectory(value.directoryTreeRoot),
           })),
@@ -810,6 +820,7 @@ function nestedToolCallFromEnvelope(
             paths: nestedArray(args.paths).filter(
               (path): path is string => typeof path === "string",
             ),
+            ...intentFields,
           },
           result: nestedToolResult(call.result, (value) => ({
             fileDiagnostics: nestedArray(value.fileDiagnostics).map((rawFile) => {
@@ -1864,6 +1875,11 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                   : { output: cursorToolOutput(toolCall) }),
               };
           }
+          turnItem = withToolCallDescription(
+            turnItem,
+            toolCall.type === "mcp" ? (toolCall.args.args ?? toolCall.args) : toolCall.args,
+            cursorToolName(toolCall),
+          );
           yield* emitProviderEvent({
             type: "node.updated",
             driver: CursorAgentSdk.CURSOR_PROVIDER,

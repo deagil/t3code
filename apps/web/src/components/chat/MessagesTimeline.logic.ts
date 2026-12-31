@@ -188,10 +188,8 @@ export function workEntryDisplayLabel(
   }
   const toolPresentation = resolveWorkEntryToolPresentation(entry, undefined, resolve);
   if (toolPresentation) return toolPresentation.displayName;
-  if (entry.itemType === "command_execution") {
-    const label = workEntryCommandDescription(entry, resolve);
-    if (label) return label;
-  }
+  const commandLabel = workEntryCommandDescription(entry, resolve);
+  if (commandLabel) return commandLabel;
   if (entry.command?.trim()) return commandDisplayText(entry.command);
   const commandless = commandlessCommandLabel(
     entry,
@@ -352,28 +350,6 @@ const TIMELINE_MINIMAP_PERSISTENT_GUTTER = 40;
 export interface WorkGroupScrollAnchor {
   readonly entryId: string;
   readonly offset: number;
-}
-
-export function resolveWorkGroupScrollIndex(
-  entries: ReadonlyArray<{ readonly id: string }>,
-  anchor: WorkGroupScrollAnchor | undefined,
-): { index: number; viewOffset: number } | undefined {
-  if (!anchor) return undefined;
-  const index = entries.findIndex((entry) => entry.id === anchor.entryId);
-  return index < 0 ? undefined : { index, viewOffset: -anchor.offset };
-}
-
-export function shouldFollowWorkGroupAppend(
-  previous: ReadonlyArray<{ readonly id: string }>,
-  entries: ReadonlyArray<{ readonly id: string }>,
-  distanceFromEnd: number,
-): boolean {
-  return (
-    previous.length > 0 &&
-    entries.length > previous.length &&
-    distanceFromEnd <= 1 &&
-    previous.every((entry, index) => entry.id === entries[index]?.id)
-  );
 }
 
 interface TimelineEndState {
@@ -656,6 +632,8 @@ type MessagesTimelineRowContent =
       groupId: string;
       /** The latest mid-turn message, shown under the tools as ordinary text. */
       message?: ChatMessage;
+      /** The turn is writing its final reply, so the live heading names that. */
+      replyStreaming?: boolean;
       expanded: boolean;
       active: boolean;
       /** The turn's start, when this row carries its elapsed time. */
@@ -2365,6 +2343,10 @@ export function deriveMessagesTimelineRows(
         }
         continue;
       }
+      if (entry.kind === "sent-message") {
+        if (!runIdIsActiveResponse(entry.runId) || foldsByAnchorEntryId.has(entry.id)) continue;
+        break;
+      }
       if (entry.kind !== "work") continue;
       if (
         entry.entry.sourceActivityKind === "context-compaction" ||
@@ -2445,6 +2427,7 @@ export function deriveMessagesTimelineRows(
             active: latestToolKeepsActivityLive || writingReply,
             ...(writingReply ? { writingReply: true as const } : {}),
             ...(latestMessage ? { message: latestMessage } : {}),
+            ...(replyFollows ? { replyStreaming: true } : {}),
             ...liveNoteFields,
           };
         })()
@@ -2605,7 +2588,19 @@ export function deriveMessagesTimelineRows(
       waiting = [];
     };
     for (const entry of timelineEntries) {
-      if (!fold.entryIds.has(entry.id)) continue;
+      if (!fold.entryIds.has(entry.id)) {
+        // Cards a fold never hides still split the chain, so work on either side stays separate.
+        if (
+          entry.kind === "sent-message" ||
+          entry.kind === "html-render" ||
+          entry.kind === "home-widget" ||
+          entry.kind === "mcp-app" ||
+          entry.kind === "proposed-plan"
+        ) {
+          flush();
+        }
+        continue;
+      }
       // A row that stays visible splits the chain, so nothing moves past it.
       if (!fold.hiddenEntryIds.has(entry.id)) {
         flush();

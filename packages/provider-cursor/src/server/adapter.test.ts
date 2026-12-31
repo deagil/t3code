@@ -2378,6 +2378,47 @@ describe("CursorAdapter", () => {
       assert.equal(gone.providerSession.startupPhase, "launch");
     }).pipe(Effect.scoped, Effect.provide(CURSOR_TEST_LAYER)),
   );
+
+  it.effect("keeps a Cursor tool description on the stored turn item", () =>
+    Effect.gen(function* () {
+      const { harness, thread } = yield* openCursorHarness({
+        onSend: Effect.fn("CursorDescription.onSend")(function* ({ emitDelta, agentId }) {
+          yield* emitDelta(
+            toolOk(
+              "shell-desc",
+              "shell",
+              { command: "cat src/auth.ts", description: "Checking the auth flow" },
+              { exitCode: 0, signal: "", stdout: "ok", stderr: "", executionTime: 1 },
+            ),
+          );
+          yield* emitDelta(
+            toolOk(
+              "search-desc",
+              "semSearch",
+              { query: "jwt", explanation: "Finding token checks" },
+              { results: [] },
+            ),
+          );
+          return {
+            agentId,
+            runId: "native-cursor-run",
+            wait: Effect.succeed(cursorRunResult("finished")),
+            cancel: Effect.void,
+          };
+        }),
+      });
+      yield* thread.turn("Check the auth flow");
+      const items = harness.eventsOf("turn_item.updated").map((event) => event.turnItem);
+      assert.equal(
+        items.findLast((item) => item.nativeItemRef?.nativeId === "shell-desc")?.description,
+        "Checking the auth flow",
+      );
+      assert.equal(
+        items.findLast((item) => item.nativeItemRef?.nativeId === "search-desc")?.description,
+        "Finding token checks",
+      );
+    }).pipe(Effect.scoped, Effect.provide(CURSOR_TEST_LAYER)),
+  );
 });
 
 const liveAgentOptions = (model: string, cwd: string, threadId: string, runtimeMode: RuntimeMode) =>

@@ -9,7 +9,7 @@ import {
   exitSignalFromCause,
 } from "@t3tools/shared/AgentScope";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
-import { commandDescription } from "@t3tools/shared/toolActivity";
+import { toolCallDescriptionFields, withToolCallDescription } from "@t3tools/shared/toolActivity";
 import { readToolOutputImage } from "@t3tools/shared/toolOutput";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import * as Predicate from "effect/Predicate";
@@ -1598,7 +1598,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               title: toolName,
               type: "command_execution",
               input: recordString(args, "command") ?? "",
-              ...commandDescription(args),
+              ...toolCallDescriptionFields(args, toolName),
               ...(outputText.length > 0 ? { output: outputText } : {}),
               ...(exitCode === undefined ? {} : { exitCode }),
             },
@@ -1628,15 +1628,19 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             yield* emit({
               type: "turn_item.updated",
               driver: PI_PROVIDER,
-              turnItem: {
-                ...shared,
-                title: toolName,
-                type: "file_change",
-                ...(toolName === "edit" ? { operation: "edit" } : {}),
-                fileName,
-                ...(diffStr === undefined ? {} : { diffStr }),
-                ...(newStr === undefined ? {} : { newStr }),
-              },
+              turnItem: withToolCallDescription(
+                {
+                  ...shared,
+                  title: toolName,
+                  type: "file_change",
+                  ...(toolName === "edit" ? { operation: "edit" } : {}),
+                  fileName,
+                  ...(diffStr === undefined ? {} : { diffStr }),
+                  ...(newStr === undefined ? {} : { newStr }),
+                },
+                args,
+                toolName,
+              ),
             });
             return;
           }
@@ -1653,16 +1657,20 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         yield* emit({
           type: "turn_item.updated",
           driver: PI_PROVIDER,
-          turnItem: {
-            ...shared,
-            title: toolName,
-            type: "dynamic_tool",
-            ...mcpToolPresentation({ toolName }),
+          turnItem: withToolCallDescription(
+            {
+              ...shared,
+              title: toolName,
+              type: "dynamic_tool",
+              ...mcpToolPresentation({ toolName }),
+              toolName,
+              input: args ?? {},
+              ...(output === undefined ? {} : { output }),
+              ...(viewedImagePath === undefined ? {} : { viewedImagePath }),
+            },
+            args,
             toolName,
-            input: args ?? {},
-            ...(output === undefined ? {} : { output }),
-            ...(viewedImagePath === undefined ? {} : { viewedImagePath }),
-          },
+          ),
         });
         if (toolName === "subagent") {
           turn.usedSubagents = true;

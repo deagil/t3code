@@ -109,6 +109,7 @@ import {
   COMPUTER_USE_TOOL_SOURCE,
   dynamicToolSurface,
   dynamicToolTitle,
+  toolCallDescriptionFields,
 } from "@t3tools/shared/toolActivity";
 import { getModelSelectionStringOptionValue, modelSelectionsEqual } from "@t3tools/shared/model";
 import {
@@ -713,6 +714,7 @@ const projectCodexDynamicToolItem = Effect.fn("CodexAdapter.projectDynamicToolIt
     toolName,
     ...(title ? { title } : {}),
     input: item.arguments,
+    ...toolCallDescriptionFields(item.arguments, toolName),
     status: codexItemStatus(item.status).turnItem,
   };
   return output === undefined ? projection : { ...projection, output };

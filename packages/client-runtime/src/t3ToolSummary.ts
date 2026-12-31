@@ -1172,7 +1172,8 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
-    case "send-to-user": {
+    case "send-to-user":
+    case "send-message": {
       const count = selected.length;
       label = done
         ? resolve(

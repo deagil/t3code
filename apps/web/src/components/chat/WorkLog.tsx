@@ -36,14 +36,6 @@ export function WorkLogBlock({
   );
 }
 
-export function WorkLogList({ children }: { children: ReactNode }) {
-  return (
-    <GroupedRows value>
-      <div className="flex min-w-0 flex-col ps-4">{children}</div>
-    </GroupedRows>
-  );
-}
-
 type RowContent = {
   icon?: ReactNode;
   label: ReactNode;

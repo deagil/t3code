@@ -1755,35 +1755,32 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         readonly index: number;
         readonly messageId: string;
         readonly sentMessage: string;
+        readonly toolName: string;
       }> = [];
       const seenSentMessages = new Set<string>();
       if (mcpServerName !== undefined) {
-        for (const { index, input } of openCodeCodeModeSentMessages(
+        for (const { index, input, toolName } of openCodeCodeModeSentMessages(
           result?.metadata,
           mcpServerName,
         )) {
-          const messageId = `${nativeId}:${SEND_TO_USER_TOOL_NAME}:${index}`;
+          const messageId = `${nativeId}:${toolName}:${index}`;
           const existing = turn.takenSentMessages.get(messageId);
           if (existing !== undefined) {
             if (existing !== null) {
               seenSentMessages.add(existing);
-              nestedSentMessages.push({ index, messageId, sentMessage: existing });
+              nestedSentMessages.push({ index, messageId, sentMessage: existing, toolName });
             }
             continue;
           }
-          const recovered = yield* mcpSessions.takeToolResult(
-            mcpOwnerThreadId,
-            SEND_TO_USER_TOOL_NAME,
-            input,
-          );
+          const recovered = yield* mcpSessions.takeToolResult(mcpOwnerThreadId, toolName, input);
           const sentMessage = sentMessageFromToolItem({
-            toolName: SEND_TO_USER_TOOL_NAME,
+            toolName,
             output: recovered,
           });
           turn.takenSentMessages.set(messageId, sentMessage ?? null);
           if (sentMessage !== undefined) {
             seenSentMessages.add(sentMessage);
-            nestedSentMessages.push({ index, messageId, sentMessage });
+            nestedSentMessages.push({ index, messageId, sentMessage, toolName });
           }
         }
       }
@@ -1819,11 +1816,12 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         readonly toolName: string;
         readonly input: Record<string, unknown>;
         readonly output: Record<string, unknown>;
-      }> = nestedSentMessages.map(({ index, messageId, sentMessage }) => ({
+      }> = nestedSentMessages.map(({ index, messageId, sentMessage, toolName }) => ({
         index,
         id: messageId,
-        toolName: `t3-code.${SEND_TO_USER_TOOL_NAME}`,
-        input: { message: sentMessage },
+        toolName: `t3-code.${toolName}`,
+        input:
+          toolName === SEND_TO_USER_TOOL_NAME ? { message: sentMessage } : { text: sentMessage },
         output: { sentMessage },
       }));
       for (const { index, input } of pages) {

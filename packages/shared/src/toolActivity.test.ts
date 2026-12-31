@@ -9,11 +9,24 @@ import {
   fileChangeOperation,
   mergeToolActivityData,
   passedTestCountFromOutput,
+  toolCallIntentLabel,
   truncatedCommandNotificationPrefix,
   unifiedDiffLineCounts,
 } from "./toolActivity.ts";
 
 describe("toolActivity", () => {
+  it("reads an agent intent label from description or explanation", () => {
+    expect(
+      toolCallIntentLabel("Bash", { command: "ls", description: "Checking the auth flow" }),
+    ).toBe("Checking the auth flow");
+    expect(
+      toolCallIntentLabel("semSearch", { query: "jwt", explanation: "Finding token checks" }),
+    ).toBe("Finding token checks");
+    expect(
+      toolCallIntentLabel("generateImage", { description: "A red bicycle on a hill" }),
+    ).toBeUndefined();
+  });
+
   it("classifies from kind and toolName without sniffing titles", () => {
     expect(classifyToolActivity({ data: { kind: "read" } })).toBe("read");
     expect(classifyToolActivity({ data: { toolName: "Grep" } })).toBe("search");

@@ -1,5 +1,6 @@
 import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 
+import { CARET_ACTIVITY_INSTRUCTIONS } from "./caretActivityInstructions.ts";
 import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 
 /** Omit feedback instructions when the tool is disabled. */
@@ -44,7 +45,11 @@ export function buildRuntimeInstructions(runtime: {
     runtime.pullRequestLinking === false
       ? runtimeInfo
       : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
-  return [linked + feedback, ...(workspace === "" ? [] : [workspace])].join("\n\n");
+  return [
+    linked + feedback,
+    CARET_ACTIVITY_INSTRUCTIONS,
+    ...(workspace === "" ? [] : [workspace]),
+  ].join("\n\n");
 }
 
 const isUnnamedSetting = (value: string) => /^(auto|default)$/i.test(value);

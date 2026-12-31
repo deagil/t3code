@@ -1,5 +1,9 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
-import { SEND_TO_USER_MAX_LENGTH, SEND_TO_USER_TOOL_NAME } from "@t3tools/shared/toolOutput";
+import {
+  SEND_MESSAGE_TOOL_NAME,
+  SEND_TO_USER_MAX_LENGTH,
+  SEND_TO_USER_TOOL_NAME,
+} from "@t3tools/shared/toolOutput";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
@@ -7,6 +11,11 @@ import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+
+const sentMessageResult = Schema.Struct({
+  sentMessage: Schema.String,
+  message: Schema.String,
+});
 
 // Claude 5.1+ returns text written before a tool call only as a short summary; tool input arrives intact.
 // It affects only the caller's thread, so read-only sandboxes and plan mode may use it.
@@ -19,10 +28,7 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
       Schema.isMaxLength(SEND_TO_USER_MAX_LENGTH),
     ).annotate({ description: "Markdown, shown verbatim." }),
   }),
-  success: Schema.Struct({
-    sentMessage: Schema.String,
-    message: Schema.String,
-  }),
+  success: sentMessageResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   dependencies: [
@@ -39,4 +45,30 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
   // Claude Code defers MCP tools behind ToolSearch; Anthropic says to declare this from the first request.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
-export const MessageToolkit = Toolkit.make(SendToUserTool);
+const SendMessageTool = Tool.make(SEND_MESSAGE_TOOL_NAME, {
+  description:
+    "Show the user a short Markdown message in this thread now, before your turn ends. Use it to say what you're about to do and why, or to report a result, blocker, or changed plan during long work. Don't repeat it in your reply.",
+  parameters: Schema.Struct({
+    text: Schema.String.check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(SEND_TO_USER_MAX_LENGTH),
+    ).annotate({ description: "Markdown, shown verbatim." }),
+  }),
+  success: sentMessageResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+  ],
+})
+  .annotate(Tool.Title, "Send a message to the user")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
+  // Claude Code defers MCP tools behind ToolSearch; Anthropic says to declare this from the first request.
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
+
+export const MessageToolkit = Toolkit.make(SendToUserTool, SendMessageTool);

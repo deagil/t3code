@@ -6774,6 +6774,49 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
         assert.isFalse(yield* hasPendingBackgroundWork);
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
+
+  it.effect("keeps a Codex MCP tool description on the stored turn item", () =>
+    Effect.gen(function* () {
+      const { harness, thread } = yield* openCodexHarness({
+        scenario: "codex-mcp-description",
+        client: {
+          onTurnStart: ({ threadId, turnId, controller }) =>
+            Effect.gen(function* () {
+              const item = {
+                type: "mcpToolCall" as const,
+                id: "mcp-desc-call",
+                server: "weather",
+                tool: "get_weather",
+                arguments: { city: "Oslo", description: "Checking the weather" },
+              };
+              yield* controller.emitItem({
+                phase: "started",
+                threadId,
+                turnId,
+                item: { ...item, status: "inProgress" },
+              });
+              yield* controller.emitItem({
+                phase: "completed",
+                threadId,
+                turnId,
+                item: {
+                  ...item,
+                  status: "completed",
+                  result: { content: [{ type: "text", text: "Sunny" }] },
+                },
+              });
+              yield* controller.completeTurn({ threadId, turnId, status: "completed" });
+            }),
+        },
+      });
+      yield* thread.turn("Check the weather");
+      const stored = harness
+        .eventsOf("turn_item.updated")
+        .map((event) => event.turnItem)
+        .findLast((item) => item.nativeItemRef?.nativeId === "mcp-desc-call");
+      assert.equal(stored?.description, "Checking the weather");
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
 });
 
 describe("CodexAdapter subagents, rollback, fork & unconfirmed Stop", () => {
