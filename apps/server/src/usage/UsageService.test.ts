@@ -1534,9 +1534,10 @@ describe("UsageService", () => {
       );
       assert.strictEqual(totalOutputTokens(pending), 5);
       assert.deepStrictEqual(museSources(pending), [["muse", "ok", true]]);
-      assert.deepStrictEqual(museSources(refreshed), [
-        [NodePath.join(museHome, "sessions"), "ok", undefined],
-      ]);
+      const realMuseSessions = yield* Effect.promise(() =>
+        NodeFSP.realpath(NodePath.join(museHome, "sessions")),
+      );
+      assert.deepStrictEqual(museSources(refreshed), [[realMuseSessions, "ok", undefined]]);
     }),
   );
 
@@ -4253,7 +4254,7 @@ describe("UsageService", () => {
       }),
   );
 
-  it.effect("counts a Pi session as T3 Code's by its stored file, for Pi's records only", () =>
+  it.effect("counts a Pi session as Caret's by its stored file, for Pi's records only", () =>
     Effect.gen(function* () {
       const { home, settings, transcript } = yield* setup;
       const dir = NodePath.join(home, "pi", "sessions", "project");

@@ -15,10 +15,10 @@ import {
   type HtmlRenderReference,
 } from "@t3tools/shared/htmlRender";
 import {
-  T3_CODE_DARK_THEME_COLORS,
-  T3_CODE_LIGHT_THEME_COLORS,
-  type ThemeAppearance,
-} from "@t3tools/shared/themePalettes";
+  CARET_DARK_THEME_COLORS,
+  CARET_LIGHT_THEME_COLORS,
+} from "@t3tools/shared/caretThemePalettes";
+import { type ThemeAppearance } from "@t3tools/shared/themePalettes";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -555,7 +555,7 @@ const MEASURE_WIDTHS = [
 ];
 
 const MEASURE_FRAGMENT = htmlRenderThemeFragment(
-  htmlRenderTheme(T3_CODE_DARK_THEME_COLORS, "dark", HTML_RENDER_MEASURE_FONTS),
+  htmlRenderTheme(CARET_DARK_THEME_COLORS, "dark", HTML_RENDER_MEASURE_FONTS),
 );
 
 const make = Effect.gen(function* () {
@@ -810,7 +810,7 @@ const make = Effect.gen(function* () {
     const inlined = yield* inline(source, input.localImages);
     const executable = yield* previewBrowser.executable;
     const baseTheme = htmlRenderTheme(
-      appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,
+      appearance === "light" ? CARET_LIGHT_THEME_COLORS : CARET_DARK_THEME_COLORS,
       appearance,
       HTML_RENDER_MEASURE_FONTS,
     );

@@ -45,7 +45,7 @@ import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
-import { cdp, commands, page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
@@ -92,6 +92,10 @@ import {
 import { openApp } from "../../test/openApp";
 import { trackPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
 import { act, fakeTimers, stubGlobal } from "../../test/render";
+
+async function openComposerFullModelList() {
+  await page.getByRole("button", { name: /All models and settings/ }).click();
+}
 
 const PNG = Uint8Array.from(
   atob(
@@ -1358,7 +1362,7 @@ it("a delegated thread names its source by the environment's current name in bot
   // The source was renamed after it delegated, and this client is connected to it.
   const delegated = {
     ...threadWithHistory("thread-delegated", 1),
-    linkOrigin: { sessionId: "session-source", label: "T3 Code · old-name", access: "full-access" },
+    linkOrigin: { sessionId: "session-source", label: "Caret · old-name", access: "full-access" },
     delegatedFrom: {
       environmentId: ENVIRONMENT_ID,
       threadId: ThreadId.make("parent"),
@@ -1614,6 +1618,7 @@ it("a model picked for an existing thread reaches the server before any message 
     dispatchedCommands().filter((command) => command.type === "thread.model-selection.set");
 
   await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  await openComposerFullModelList();
   await page.getByRole("option", { name: /GPT-5\.5/ }).click();
   await vi.waitFor(() =>
     expect(modelSets()).toEqual([
@@ -1629,6 +1634,7 @@ it("a model picked for an existing thread reaches the server before any message 
   await app.router.navigate({ href: `/${ENVIRONMENT_ID}/${aliasThread.id}` });
   await expect.element(page.getByText("Answer 0 for thread-model-alias.")).toBeVisible();
   await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  await openComposerFullModelList();
   await page.getByRole("option", { name: /GPT-5\.4/ }).click();
   await vi.waitFor(() =>
     expect(modelSets().at(-1)).toEqual(
@@ -1682,7 +1688,8 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
   const compactAndSend = page.getByRole("button", { name: "Compact and send" });
   await expect.element(compactAndSend).toBeVisible();
 
-  await page.getByRole("button", { name: "Claude Opus 4.6", exact: true }).click();
+  await page.getByRole("button", { name: "Opus", exact: true }).click();
+  await openComposerFullModelList();
   // The picker lists only the active provider's models until you search.
   await userEvent.type(page.getByPlaceholder("Search models..."), "GPT-5.4");
   await page.getByRole("option", { name: "GPT-5.4", exact: false }).click();
@@ -1726,7 +1733,8 @@ it("the context meter drops Claude's limit when Codex is picked, before any mess
   const claudeContext = page.getByText("250k / 1m", { exact: true });
   await expect.element(claudeContext).toBeVisible();
 
-  await page.getByRole("button", { name: "Claude Opus 4.6", exact: true }).click();
+  await page.getByRole("button", { name: "Opus", exact: true }).click();
+  await openComposerFullModelList();
   await userEvent.type(page.getByPlaceholder("Search models..."), "GPT-5.4");
   await page.getByRole("option", { name: "GPT-5.4", exact: false }).click();
   await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
@@ -1760,7 +1768,7 @@ it("the empty thread the server made on Codex uses the agent that is set up", as
     setup: { canAuthenticate: true, canInstall: true },
   });
 
-  await expect.element(page.getByRole("button", { name: /Opus 4\.6/ })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /Opus/ })).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "GPT-5.4", exact: true }))
     .not.toBeInTheDocument();
@@ -1901,30 +1909,21 @@ it("opening the sidebar sheet with its shortcut closes the composer model picker
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   const trigger = document.querySelector<HTMLElement>("[data-chat-provider-model-picker]");
   if (!trigger) throw new Error("composer model picker trigger missing");
-  const search = page.getByPlaceholder("Search models...");
+  const allModels = page.getByRole("button", { name: /All models and settings/ });
   const beforeFocus = document.activeElement;
   await userEvent.hover(trigger);
-  await expect.element(search).toBeInTheDocument();
-  await expect.element(search).not.toBeVisible();
+  await expect.element(allModels).not.toBeInTheDocument();
   expect(isModelPickerOpen()).toBe(false);
   expect(document.activeElement).toBe(beforeFocus);
-  const preparedInput = search.element();
-  await commands.pointerDown();
-  try {
-    await expect.element(search).toBeVisible();
-    expect(search.element()).toBe(preparedInput);
-    // In a short window the menu can open under the mouse before release.
-    await page.getByRole("option").first().hover({ force: true });
-  } finally {
-    await commands.pointerUp();
-  }
-  await expect.element(search).toHaveFocus();
+  await userEvent.click(trigger);
+  await expect.element(allModels).toBeVisible();
+  expect(isModelPickerOpen()).toBe(true);
 
   await userEvent.keyboard("{ControlOrMeta>}b{/ControlOrMeta}");
   await vi.waitFor(() =>
     expect(document.querySelector('[data-mobile="true"][data-open]')).not.toBeNull(),
   );
-  await expect.element(search).not.toBeInTheDocument();
+  await expect.element(allModels).not.toBeInTheDocument();
 });
 
 it("the Cite shortcut quotes HTML preview text when the last input in the chat was a click", async () => {

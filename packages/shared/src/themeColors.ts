@@ -6,8 +6,6 @@ import { converter, parse } from "culori/fn";
 
 import {
   T3_CHAT_THEME,
-  T3_CODE_DARK_THEME_COLORS,
-  T3_CODE_LIGHT_THEME_COLORS,
   THEME_COLOR_ROLES,
   type ThemeAppearance,
   type ThemeColorRole,
@@ -15,6 +13,7 @@ import {
   type ThemeDefinition,
   type ThemeVariants,
 } from "./themePalettes.ts";
+import { getCaretThemeColors } from "./caretThemePalettes.ts";
 
 export function isThemeColor(value: unknown): value is string {
   return typeof value === "string" && toCanonicalThemeColor(value) !== null;
@@ -23,11 +22,10 @@ export function isThemeColor(value: unknown): value is string {
 export function getStandardThemeColors(appearance: ThemeAppearance): ThemeColors {
   if (appearance === "dark") {
     return (standardDarkThemeColors ??= decodeThemeColors({
-      ...T3_CODE_DARK_THEME_COLORS,
-      canvas: "#000000",
+      ...getCaretThemeColors("dark"),
     }));
   }
-  return (standardLightThemeColors ??= decodeThemeColors(T3_CODE_LIGHT_THEME_COLORS));
+  return (standardLightThemeColors ??= decodeThemeColors(getCaretThemeColors("light")));
 }
 
 export type ThemeRgbColor = {

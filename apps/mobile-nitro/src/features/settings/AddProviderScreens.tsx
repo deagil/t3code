@@ -376,7 +376,7 @@ function ProviderDetails(
         draft.driver === "claudeAgent" && !fixed
           ? m(msg("To use an account that is already signed in, enter its config folder below."))
           : undefined,
-        chatGpt ? m(msg("T3 Code downloads and manages Codex for you.")) : undefined,
+        chatGpt ? m(msg("Caret downloads and manages Codex for you.")) : undefined,
         !view.downloads || fixed
           ? undefined
           : view.picked.length === 1
@@ -424,9 +424,7 @@ function ProviderDetails(
     hasSignedInAccount(view.picked, draft.driver) ? (
       <GroupedSection key="accounts">
         <TextBlock
-          lines={[
-            m(msg`We do not recommend managing multiple ${{ provider }} accounts in T3 Code.`),
-          ]}
+          lines={[m(msg`We do not recommend managing multiple ${{ provider }} accounts in Caret.`)]}
         />
         <ActionRow
           icon="globe"
