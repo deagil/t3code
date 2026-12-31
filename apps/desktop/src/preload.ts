@@ -13,6 +13,10 @@ import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 
 import * as IpcChannels from "./ipc/channels.ts";
 import { mergeLegacyLocalStorage } from "./legacyLocalStorageMerge.ts";
+import {
+  installDesktopSidebarGlassAttribute,
+  shouldEnableDesktopSidebarGlass,
+} from "./macSidebarGlassAttr.ts";
 
 declare const __T3CODE_BUILD_CONNECT_CONFIG__: NonNullable<DesktopBridge["connectConfig"]> | null;
 
@@ -60,16 +64,29 @@ if (clientPlatform === "darwin") {
   window.addEventListener("resize", syncWindowControlInset);
 
   // Thread pop-outs are about:blank children. They stay solid even if the main window is glass.
+  // Preload runs before <html> exists, so wait for the root instead of touching it immediately.
   try {
     const isThreadPopoutWindow =
       window.opener !== null || window.name.startsWith("t3-thread-popout:");
     const reducedTransparencyQuery = window.matchMedia("(prefers-reduced-transparency: reduce)");
-    const syncDesktopSidebarGlass = () => {
-      const glass = !isThreadPopoutWindow && !reducedTransparencyQuery.matches;
-      document.documentElement.toggleAttribute("data-desktop-sidebar-glass", glass);
-    };
-    syncDesktopSidebarGlass();
-    reducedTransparencyQuery.addEventListener("change", syncDesktopSidebarGlass);
+    installDesktopSidebarGlassAttribute({
+      document,
+      window,
+      enabled: () =>
+        shouldEnableDesktopSidebarGlass({
+          isThreadPopoutWindow,
+          prefersReducedTransparency: reducedTransparencyQuery.matches,
+        }),
+    });
+    reducedTransparencyQuery.addEventListener("change", () => {
+      document.documentElement?.toggleAttribute(
+        "data-desktop-sidebar-glass",
+        shouldEnableDesktopSidebarGlass({
+          isThreadPopoutWindow,
+          prefersReducedTransparency: reducedTransparencyQuery.matches,
+        }),
+      );
+    });
   } catch {}
 }
 
