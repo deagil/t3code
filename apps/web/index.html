@@ -476,7 +476,11 @@
               : isDark
                 ? DARK_BACKGROUND
                 : LIGHT_BACKGROUND;
-          document.documentElement.style.backgroundColor = chromeColor;
+          document.documentElement.style.backgroundColor = document.documentElement.hasAttribute(
+            "data-desktop-sidebar-glass",
+          )
+            ? "transparent"
+            : chromeColor;
           if (hasSelection) {
             const splashColors = customSplash ?? builtInSplash ?? fallbackSplash;
             for (const [name, value] of Object.entries(splashColors)) {
@@ -493,7 +497,11 @@
           delete document.documentElement.dataset.themeSelected;
           document.documentElement.classList.toggle("dark", prefersDark);
           const fallbackColor = prefersDark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
-          document.documentElement.style.backgroundColor = fallbackColor;
+          document.documentElement.style.backgroundColor = document.documentElement.hasAttribute(
+            "data-desktop-sidebar-glass",
+          )
+            ? "transparent"
+            : fallbackColor;
           setThemeColor(fallbackColor);
         }
       })();

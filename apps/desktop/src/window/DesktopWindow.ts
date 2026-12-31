@@ -57,6 +57,13 @@ import { makeAltMenuTap } from "./AltMenuTap.ts";
 import { linuxTrayHostAvailable } from "./LinuxTrayHost.ts";
 import { watchMacKeyHold } from "./MacKeyHold.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
+import {
+  MAC_SIDEBAR_GLASS_BACKGROUND,
+  MAC_SIDEBAR_VIBRANCY,
+  getMainWindowChromeOptions,
+  shouldUseMacSidebarGlass,
+  systemPrefersReducedTransparency,
+} from "./macSidebarGlass.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
@@ -192,6 +199,21 @@ function getIconOption(
 
 function getInitialWindowBackgroundColor(shouldUseDarkColors: boolean): string {
   return shouldUseDarkColors ? "#000000" : "#ffffff";
+}
+
+function readPrefersReducedTransparency(): boolean {
+  try {
+    return systemPrefersReducedTransparency(Electron.nativeTheme);
+  } catch {
+    return false;
+  }
+}
+
+function macSidebarGlassEnabled(platform: NodeJS.Platform): boolean {
+  return shouldUseMacSidebarGlass({
+    platform,
+    prefersReducedTransparency: readPrefersReducedTransparency(),
+  });
 }
 
 type DisplayBounds = Pick<Electron.Rectangle, "x" | "y" | "width" | "height">;
@@ -526,13 +548,21 @@ function syncWindowAppearance(
   hasTitleBarOverlay: boolean,
   shouldUseDarkColors: boolean,
   platform: NodeJS.Platform,
+  glass: boolean,
 ): Effect.Effect<void> {
   return Effect.sync(() => {
     if (window.isDestroyed()) {
       return;
     }
 
-    window.setBackgroundColor(getInitialWindowBackgroundColor(shouldUseDarkColors));
+    if (platform === "darwin") {
+      // Vibrancy is main-window only. Pop-outs and the splash stay opaque.
+      window.setVibrancy(glass ? MAC_SIDEBAR_VIBRANCY : null);
+    }
+    // A solid setBackgroundColor hides the visual-effect view, so glass windows stay clear.
+    window.setBackgroundColor(
+      glass ? MAC_SIDEBAR_GLASS_BACKGROUND : getInitialWindowBackgroundColor(shouldUseDarkColors),
+    );
     const { titleBarOverlay } = getWindowTitleBarOptions(shouldUseDarkColors, platform);
     if (hasTitleBarOverlay && typeof titleBarOverlay === "object") {
       window.setTitleBarOverlay(titleBarOverlay);
@@ -674,7 +704,11 @@ export const make = Effect.gen(function* () {
       show: false,
       autoHideMenuBar: true,
       ...(environment.platform === "darwin" ? { disableAutoHideCursor: true } : {}),
-      backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+      ...getMainWindowChromeOptions({
+        platform: environment.platform,
+        prefersReducedTransparency: readPrefersReducedTransparency(),
+        backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+      }),
       ...iconOption,
       title: environment.displayName,
       ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
@@ -973,7 +1007,9 @@ export const make = Effect.gen(function* () {
           minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
           minHeight: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height,
           autoHideMenuBar: true,
-          backgroundColor: window.getBackgroundColor(),
+          // Never copy the main window colour: glass leaves it clear, which would leak desktop
+          // through the pop-out chat.
+          backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
           ...iconOption,
           // The chat draws its own header, like the main window.
           ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
@@ -1714,12 +1750,20 @@ export const make = Effect.gen(function* () {
     }),
     syncAppearance: Effect.gen(function* () {
       shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+      const glass = macSidebarGlassEnabled(environment.platform);
+      const mainWindow = yield* electronWindow.main;
       yield* electronWindow.syncAllAppearance((window, { titleBarOverlay }) =>
-        syncWindowAppearance(window, titleBarOverlay, shouldUseDarkColors, environment.platform),
+        syncWindowAppearance(
+          window,
+          titleBarOverlay,
+          shouldUseDarkColors,
+          environment.platform,
+          glass && Option.isSome(mainWindow) && window === mainWindow.value,
+        ),
       );
       // Chromium makes a pop-out's window, so ElectronWindow does not know it has an overlay.
       for (const popout of threadPopouts.values()) {
-        yield* syncWindowAppearance(popout, true, shouldUseDarkColors, environment.platform);
+        yield* syncWindowAppearance(popout, true, shouldUseDarkColors, environment.platform, false);
       }
     }).pipe(Effect.withSpan("desktop.window.syncAppearance")),
   });
