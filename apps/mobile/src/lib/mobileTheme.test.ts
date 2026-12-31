@@ -8,6 +8,7 @@ import {
 import {
   CARET_DARK_THEME_COLORS,
   CARET_LIGHT_THEME_COLORS,
+  CARET_SWATCH_THEMES,
 } from "@t3tools/shared/caretThemePalettes";
 import {
   readDefaultMobileThemeVariables,
@@ -56,7 +57,9 @@ describe("mobile themes", () => {
 
   it.each(MOBILE_THEME_IDS)("uses the web color roles for %s in both appearances", (themeId) => {
     for (const appearance of ["light", "dark"] as const) {
-      const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId);
+      const theme =
+        CARET_SWATCH_THEMES.find((candidate) => candidate.id === themeId) ??
+        BUILT_IN_THEMES.find((candidate) => candidate.id === themeId);
       const colors = theme
         ? getThemeColorsForAppearance(theme, appearance)!
         : appearance === "dark"

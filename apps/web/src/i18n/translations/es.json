@@ -2722,6 +2722,8 @@
   "a7bcc4ed3e4e3383": "Ese tema de VS Code no tiene el color \"editor.background\", así que no hay nada a partir de lo que crear una paleta.",
   "d8c6ecae71665200": "Este proyecto prepara los worktrees con su propio comando, que nadie ha aprobado tal como está escrito ahora. Esta conexión no puede aprobarlo: apruébalo desde un cliente que pueda usar el terminal.",
   "10daa080e8af2b4c": "No se pudo aprobar el comando de diseño de worktrees.",
+  "12135ec28f727f69": "Colour",
+  "08af4610336fdc43": "Colour theme",
   "97b85134b9d73306": "Adaptable",
   "03728d59d210ff9e": "Barra de dispositivos del navegador",
   "1d68e640c7feba0c": "Dispositivo predefinido del navegador",

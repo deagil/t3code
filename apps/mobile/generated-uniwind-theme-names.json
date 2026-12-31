@@ -8,5 +8,19 @@
   "ember-light",
   "ember-dark",
   "iris-light",
-  "iris-dark"
+  "iris-dark",
+  "caret-yellow-light",
+  "caret-yellow-dark",
+  "caret-red-light",
+  "caret-red-dark",
+  "caret-orange-light",
+  "caret-orange-dark",
+  "caret-green-light",
+  "caret-green-dark",
+  "caret-blue-light",
+  "caret-blue-dark",
+  "caret-purple-light",
+  "caret-purple-dark",
+  "caret-graphite-light",
+  "caret-graphite-dark"
 ]
