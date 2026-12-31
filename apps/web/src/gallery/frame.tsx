@@ -22,15 +22,17 @@ export default function Frame() {
 
   if (inPhone) {
     return (
-      <main className="@container min-h-dvh bg-background p-4 text-foreground">
+      // Root cannot scroll, so the gallery frame owns it.
+      <main className="@container h-full overflow-y-auto bg-background p-4 text-foreground">
         <Outlet />
       </main>
     );
   }
 
   return (
-    <div className="flex min-h-dvh bg-background text-foreground">
-      <div className="min-w-0 flex-1">
+    // Root cannot scroll, so the gallery frame owns it.
+    <div className="flex h-full items-start overflow-y-auto bg-background text-foreground">
+      <div className="min-h-full min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex h-12 items-center gap-4 border-b bg-background/85 px-4 text-sm backdrop-blur-lg sm:px-6">
           <Link to="/" className="hidden font-medium sm:block">
             Caret
