@@ -2,7 +2,9 @@ import { assert, describe, it } from "@effect/vitest";
 
 import {
   MAC_SIDEBAR_VIBRANCY,
+  MAC_SIDEBAR_VISUAL_EFFECT_STATE,
   getMainWindowChromeOptions,
+  macSidebarVibrancy,
   shouldUseMacSidebarGlass,
   systemPrefersReducedTransparency,
 } from "./macSidebarGlass.ts";
@@ -28,19 +30,31 @@ describe("macSidebarGlass", () => {
   });
 
   it("omits a solid background when the main window uses sidebar vibrancy", () => {
+    assert.equal(macSidebarVibrancy(), MAC_SIDEBAR_VIBRANCY);
     assert.deepEqual(
       getMainWindowChromeOptions({
         platform: "darwin",
         prefersReducedTransparency: false,
         backgroundColor: "#ffffff",
+        shouldUseDarkColors: false,
       }),
-      { vibrancy: MAC_SIDEBAR_VIBRANCY },
+      { vibrancy: MAC_SIDEBAR_VIBRANCY, visualEffectState: MAC_SIDEBAR_VISUAL_EFFECT_STATE },
+    );
+    assert.deepEqual(
+      getMainWindowChromeOptions({
+        platform: "darwin",
+        prefersReducedTransparency: false,
+        backgroundColor: "#000000",
+        shouldUseDarkColors: true,
+      }),
+      { vibrancy: MAC_SIDEBAR_VIBRANCY, visualEffectState: MAC_SIDEBAR_VISUAL_EFFECT_STATE },
     );
     assert.deepEqual(
       getMainWindowChromeOptions({
         platform: "darwin",
         prefersReducedTransparency: true,
         backgroundColor: "#000000",
+        shouldUseDarkColors: true,
       }),
       { backgroundColor: "#000000" },
     );
@@ -49,6 +63,7 @@ describe("macSidebarGlass", () => {
         platform: "linux",
         prefersReducedTransparency: false,
         backgroundColor: "#ffffff",
+        shouldUseDarkColors: false,
       }),
       { backgroundColor: "#ffffff" },
     );

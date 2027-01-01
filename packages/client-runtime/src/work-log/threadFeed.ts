@@ -1874,8 +1874,6 @@ function deriveThreadFeedRunFolds(
     if (
       runId === activeRunId ||
       (runlessWorkActive && runId === runlessKey) ||
-      // A stopped run stays itemized only until a newer run starts.
-      (stopped && (latestRun === null || latestRun.runId === runId)) ||
       feedRunGroupIsStreaming(group)
     ) {
       continue;

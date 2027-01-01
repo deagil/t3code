@@ -1214,6 +1214,7 @@ describe("DesktopWindow", () => {
 
       assert.equal(createdWindowOptions.length, 1);
       assert.equal(createdWindowOptions[0]?.vibrancy, "sidebar");
+      assert.equal(createdWindowOptions[0]?.visualEffectState, "active");
       assert.equal(createdWindowOptions[0]?.backgroundColor, undefined);
       assert.equal(createdWindowOptions[0]?.transparent, undefined);
     }),

@@ -87,4 +87,34 @@ describe("finishedWorkLabel", () => {
       }),
     ).toBe("Edited 1 file · 212 tests passed in 4m 12s");
   });
+
+  it("uses the wire test count when command output was omitted", () => {
+    expect(
+      finishedWorkLabel({
+        duration: "5s",
+        entries: [
+          entry({
+            id: "edit",
+            itemType: "file_change",
+            requestKind: "file-change",
+            changedFiles: ["src/math.ts"],
+            toolLifecycleStatus: "completed",
+          }),
+          entry({
+            id: "tests",
+            itemType: "command_execution",
+            requestKind: "command",
+            command: "vp test run",
+            toolLifecycleStatus: "completed",
+            structuredPayload: {
+              type: "command_execution",
+              input: "vp test run",
+              testsPassed: 12,
+              outputOmitted: true,
+            } as never,
+          }),
+        ],
+      }),
+    ).toBe("Edited 1 file · 12 tests passed in 5s");
+  });
 });

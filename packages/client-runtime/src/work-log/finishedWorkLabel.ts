@@ -1,3 +1,4 @@
+import { passedTestCountFromOutput } from "@t3tools/shared/toolActivity";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -6,9 +7,6 @@ import {
   workEntryDisplayIndicatesToolFailure,
   type WorkLogPresentationEntry,
 } from "./presentation.ts";
-
-const TEST_COMMAND = /\b(?:test|vitest|jest|pytest|mocha|check)\b/i;
-const PASSED_COUNT = /\b(\d+)\s+passed\b/gi;
 
 function commandText(entry: WorkLogPresentationEntry): string {
   const item = entry.structuredPayload;
@@ -43,14 +41,13 @@ function passedTestCount(entries: ReadonlyArray<WorkLogPresentationEntry>): numb
       continue;
     }
     if (workEntryDisplayIndicatesToolFailure(entry)) continue;
-    const output = commandOutput(entry);
-    const command = commandText(entry);
-    const looksLikeTests = TEST_COMMAND.test(command) || TEST_COMMAND.test(output);
-    if (!looksLikeTests) continue;
-    const matches = [...output.matchAll(PASSED_COUNT)];
-    const last = matches.at(-1);
-    if (!last) continue;
-    passed = Number(last[1]);
+    const item = entry.structuredPayload;
+    if (item?.type === "command_execution" && item.testsPassed !== undefined) {
+      passed = item.testsPassed;
+      continue;
+    }
+    const counted = passedTestCountFromOutput(commandText(entry), commandOutput(entry));
+    if (counted !== null) passed = counted;
   }
   return passed !== null && Number.isFinite(passed) && passed > 0 ? passed : null;
 }

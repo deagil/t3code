@@ -312,6 +312,15 @@ describe("orchestration V2 wire projection", () => {
     expect(projected).not.toHaveProperty("output");
     expect(projected).not.toHaveProperty("savedOutputPath");
     expect(projected).toMatchObject({ outputIndicatesFailure: true });
+    const tested = projectTurnItemForWire({
+      ...base,
+      type: "command_execution" as const,
+      input: "vp test run",
+      output: "Tests  12 passed (12)",
+    });
+    expect(tested).toMatchObject({ testsPassed: 12, outputOmitted: true });
+    expect(tested).not.toHaveProperty("output");
+    expect(projectTurnItemForWire(tested)).toMatchObject({ testsPassed: 12 });
     expect(projectTurnItemForWire(projected)).toEqual(projected);
     expect(projectTurnItemForWire({ ...item, output: "", exitCode: 2 })).toMatchObject({
       outputIndicatesFailure: true,
@@ -350,6 +359,14 @@ describe("orchestration V2 wire projection", () => {
     expect(projected).not.toHaveProperty("oldStr");
     expect(projected).not.toHaveProperty("newStr");
     expect(projected).toMatchObject({ fileName: "src/main.ts", additions: 3, deletions: 1 });
+    const counted = projectTurnItemForWire({
+      ...base,
+      type: "file_change" as const,
+      fileName: "src/math.ts",
+      diffStr: "@@ -1,1 +1,3 @@\n keep\n+one\n+two\n",
+    });
+    expect(counted).toMatchObject({ fileName: "src/math.ts", additions: 2, deletions: 0 });
+    expect(counted).not.toHaveProperty("diffStr");
     expect(item.diffStr).toBe("+new code");
     expect(projectTurnItemForDetail(item)).toMatchObject({ diffStr: "+new code" });
     expect(projectTurnItemForDetail(item)).not.toHaveProperty("oldStr");

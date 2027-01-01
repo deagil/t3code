@@ -794,6 +794,105 @@ describe("deriveMessagesTimelineRows", () => {
     expect(streamingReply.some((row) => row.kind === "thinking")).toBe(false);
   });
 
+  it("hides a plan row and a thinking message, and marks the streaming reply", () => {
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: [
+        {
+          id: "user-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:00Z",
+          message: {
+            id: "user" as never,
+            role: "user",
+            text: "Add clamp",
+            runId: "turn-1" as never,
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: "2026-01-01T00:00:00Z",
+            streaming: false,
+          },
+        },
+        {
+          id: "plan-entry",
+          kind: "work",
+          createdAt: "2026-01-01T00:00:01Z",
+          entry: {
+            id: "plan",
+            createdAt: "2026-01-01T00:00:01Z",
+            runId: "turn-1" as never,
+            label: "Tasks 0/1 · Add a clamp helper",
+            tone: "info",
+            itemType: "todo_list",
+            structuredPayload: {
+              type: "todo_list",
+              steps: [{ id: "1", text: "Add a clamp helper", status: "completed" }],
+            } as never,
+          },
+        },
+        {
+          id: "read-entry",
+          kind: "work",
+          createdAt: "2026-01-01T00:00:02Z",
+          entry: {
+            id: "read",
+            createdAt: "2026-01-01T00:00:02Z",
+            runId: "turn-1" as never,
+            label: "Read package.json",
+            requestKind: "file-read",
+            tone: "tool",
+            toolLifecycleStatus: "completed",
+          },
+        },
+        {
+          id: "thinking-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:03Z",
+          message: {
+            id: "thinking" as never,
+            role: "assistant",
+            text: "<think>Need a helper.</think>",
+            runId: "turn-1" as never,
+            createdAt: "2026-01-01T00:00:03Z",
+            updatedAt: "2026-01-01T00:00:03Z",
+            streaming: false,
+          },
+        },
+        {
+          id: "reply-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:04Z",
+          message: {
+            id: "reply" as never,
+            role: "assistant",
+            text: "Added clamp.",
+            runId: "turn-1" as never,
+            createdAt: "2026-01-01T00:00:04Z",
+            updatedAt: "2026-01-01T00:00:05Z",
+            streaming: true,
+          },
+        },
+      ],
+      latestRun: {
+        runId: "turn-1" as never,
+        status: "running",
+        startedAt: "2026-01-01T00:00:00Z",
+        completedAt: null,
+      },
+      isWorking: true,
+      activeTurnStartedAt: "2026-01-01T00:00:00Z",
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+
+    expect(
+      rows.some((row) => row.kind === "work" && row.groupedEntries[0]?.itemType === "todo_list"),
+    ).toBe(false);
+    expect(rows.some((row) => row.id === "thinking-entry")).toBe(false);
+    expect(rows.find((row) => row.kind === "work-live")).toMatchObject({
+      writingReply: true,
+      groupedEntries: [{ id: "plan" }, { id: "read" }],
+    });
+  });
+
   it("keeps an actually running tool in the shared activity row", () => {
     const rows = deriveMessagesTimelineRows({
       timelineEntries: [
@@ -2171,6 +2270,84 @@ describe("v2 run and attempt history", () => {
       });
     },
   );
+});
+
+it("folds the latest stopped turn instead of leaving its tool calls itemized", () => {
+  const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: [
+      {
+        id: "prompt-1",
+        kind: "message",
+        createdAt: time(0),
+        message: {
+          id: "prompt-1" as never,
+          role: "user",
+          text: "prompt-1",
+          runId: null,
+          createdAt: time(0),
+          updatedAt: time(0),
+          streaming: false,
+        },
+      },
+      {
+        id: "stopped-work-1",
+        kind: "work",
+        createdAt: time(2),
+        entry: {
+          id: "stopped-work-1",
+          createdAt: time(2),
+          runId: "turn-1" as never,
+          label: "Ran command",
+          tone: "tool",
+        },
+      },
+      {
+        id: "run_interrupt_result",
+        kind: "event",
+        createdAt: time(5),
+        projectedItem: {
+          position: 0,
+          visibility: "local",
+          sourceThreadId: "thread-1",
+          sourceItemId: "item-run_interrupt_result",
+          item: {
+            id: "item-run_interrupt_result",
+            threadId: "thread-1",
+            runId: "turn-1",
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 0,
+            status: "completed",
+            title: null,
+            startedAt: null,
+            completedAt: null,
+            updatedAt: {},
+            type: "run_interrupt_result",
+            message: "Stopped",
+          },
+        },
+      } as never,
+    ],
+    latestRun: {
+      runId: "turn-1" as never,
+      status: "interrupted",
+      startedAt: time(0),
+      completedAt: time(5),
+    },
+    isWorking: false,
+    turnDiffSummaries: [],
+    supportsConversationRollback: false,
+  });
+
+  expect(rows.some((row) => row.kind === "turn-fold" && row.runId === "turn-1")).toBe(true);
+  expect(rows.some((row) => row.id === "stopped-work-1")).toBe(false);
+  expect(rows.find((row) => row.id === "turn-fold:turn-1")).toMatchObject({
+    label: "You stopped after 5s",
+  });
 });
 
 it.each([

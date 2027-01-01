@@ -1012,15 +1012,20 @@ describe("MessagesTimeline work rows", () => {
     await act(() => vi.advanceTimersByTimeAsync(100));
     const feed = screen.container.querySelector("[data-work-activity]");
     if (feed) {
-      for (let pass = 0; pass < 4; pass += 1) {
-        const collapsed = feed.querySelector<HTMLElement>("button[aria-expanded='false']");
-        if (!collapsed) break;
-        await click(collapsed);
+      for (let pass = 0; pass < 6; pass += 1) {
+        if (screen.text().includes("Provider unreachable.")) break;
+        const collapsed = feed.querySelector<HTMLElement>(
+          "button[aria-expanded='false'], [role='button'][aria-expanded='false']",
+        );
+        if (collapsed) {
+          await click(collapsed);
+          continue;
+        }
+        const entries = feed.querySelectorAll<HTMLElement>("[data-work-entry-id]");
+        const entry = entries.item(entries.length - 1);
+        if (!entry) break;
+        await click(entry);
       }
-      const entry = feed.querySelector<HTMLElement>(
-        "[data-work-entry-id] button, [data-work-entry-id]",
-      );
-      if (entry) await click(entry);
     } else {
       await click(screen.buttons(/Retrying provider/).at(-1)!);
     }

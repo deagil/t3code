@@ -5176,10 +5176,6 @@
   "a2aaca7ff8310186": "Öppna chatt",
   "3a02a2fef4bc8115": "Aktivitet",
   "44b121bc3b62abdc": "Arbetsrapport",
-  "a7bda5b74327cc28": [["count", "plural", { "one": [["count"], " fil till"], "other": [["count"], " filer till"] }]],
-  "5a584eac4f03dcff": [["count", "plural", { "one": [["count"], " sökning till"], "other": [["count"], " sökningar till"] }]],
-  "72c60de6200d05fd": [["count", "plural", { "one": [["count"], " kommando till"], "other": [["count"], " kommandon till"] }]],
-  "c36c0b68d4e02e87": [["count", "plural", { "one": [["count"], " till"], "other": [["count"], " till"] }]],
   "4938dad2120bb082": "och",
   "56391a1b6cf491de": "Redigerar",
   "4f2eea92d1368cf3": "Redigerade",
@@ -13169,5 +13165,16 @@
   "e33488481f44471d": ["Context ", ["size"]],
   "5d61554a5fed3381": "Star models in All models to keep them here.",
   "18290bfa3f58187b": [["provider"], " isn't connected"],
-  "7c39e8da5da44d04": " · Fast"
+  "7c39e8da5da44d04": " · Fast",
+  "03bbd1998e07f199": "Jump to live",
+  "3638c931bf3250d7": "Making the change",
+  "7419830bb75f2db1": "Running commands",
+  "2384b6f5cc2c58b8": "Looking through the code",
+  "efde903b9d098818": "Checking the browser",
+  "8e46f2db561d049c": "Working with the pull request",
+  "4f6e7d0207d8d953": "Opening a thread",
+  "693e86878f170086": "Checking a device",
+  "a8ae749bbfaf1fcf": "Working through the next step",
+  "5ac770360f34f528": "Writing the reply",
+  "f1e1dc74eb233c16": "Plan"
 }

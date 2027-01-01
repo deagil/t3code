@@ -915,7 +915,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           !toolIconAcceptsTint(entryToolIcon) ? (
             <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
           ) : null}
-          {canExpandProjectedItem ? (
+          {canExpandProjectedItem && !props.bare ? (
             <span
               className={cn(
                 "flex size-4 shrink-0 items-center justify-center",

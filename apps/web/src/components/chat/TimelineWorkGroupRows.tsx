@@ -12,7 +12,6 @@ import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { memo, use, useLayoutEffect, useState, type ReactNode } from "react";
 import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
-import ChatMarkdown from "../ChatMarkdown";
 import { ChevronDownIcon, ChevronRightIcon, Minimize2Icon, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import {
@@ -33,7 +32,13 @@ import { toolKindOf, toolKindsOf } from "./toolBatches";
 import { ToolTiles } from "./ToolTiles";
 import { useHeldValue } from "./useHeldValue";
 import { WorkActivityFeed } from "./TimelineWorkActivity";
-import { LIVE_LABEL_HOLD_MS, LONG_RUNNING_STEP_MS, liveIntentGroup } from "./workActivity";
+import { visibleAssistantText } from "./thoughtSections";
+import {
+  LIVE_LABEL_HOLD_MS,
+  LONG_RUNNING_STEP_MS,
+  liveIntentGroup,
+  workEntryHeading,
+} from "./workActivity";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
   failedToolIconClassName,
@@ -79,9 +84,13 @@ export const WorkGroupSection = memo(function WorkGroupSection({
     );
   }
 
+  const rowEntries = nonEmptyEntries.filter(
+    (entry) => entry.itemType !== "reasoning" && entry.itemType !== "todo_list",
+  );
+  if (rowEntries.length === 0) return null;
   return (
     <section aria-label={gt`Activity`}>
-      {nonEmptyEntries.map((workEntry) => (
+      {rowEntries.map((workEntry) => (
         <SimpleWorkEntryRow
           key={workEntry.id}
           inChain
@@ -249,26 +258,12 @@ function BackgroundWorktreeSetupChip({ snapshot }: { snapshot: WorktreeSetupSnap
   );
 }
 
-/** The turn's elapsed time, kept beside its live step and outside the step's shimmer. */
-function WithElapsed({
-  startedAt,
-  tiles,
-  children,
-}: {
-  startedAt: string | undefined;
-  tiles?: ReactNode;
-  children: ReactNode;
-}) {
-  if (!startedAt && !tiles) return children;
+function WithElapsed({ tiles, children }: { tiles?: ReactNode; children: ReactNode }) {
+  if (!tiles) return children;
   return (
     <span className="flex max-w-full min-w-0 items-center">
-      {tiles ? <span className="flex shrink-0 px-0.5 py-1">{tiles}</span> : null}
+      <span className="flex shrink-0 px-0.5 py-1">{tiles}</span>
       <span className="min-w-0">{children}</span>
-      {startedAt ? (
-        <span className="shrink-0 ps-0.5 text-sm leading-relaxed text-muted-foreground">
-          · <WorkingTimer createdAt={startedAt} />
-        </span>
-      ) : null}
     </span>
   );
 }
@@ -312,7 +307,6 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   const tiles = row.toolKinds && row.toolKinds.length > 0 ? row.toolKinds : null;
   const activity = (
     <WithElapsed
-      startedAt={row.startedAt}
       tiles={
         tiles && (
           <ToolTiles
@@ -496,18 +490,15 @@ function LiveActivityContent({
 
 /** What the agent last said, as ordinary text under the live line. */
 function LiveMessage({ message }: { message: ChainNote["message"] }) {
-  const ctx = use(TimelineRowCtx);
+  const line = visibleAssistantText(message.text)
+    .split("\n")
+    .find((part) => part.trim() !== "")
+    ?.trim();
+  if (!line) return null;
   return (
-    <div className="py-1" data-live-message>
-      <ChatMarkdown
-        text={message.text}
-        cwd={ctx.markdownCwd}
-        threadRef={ctx.threadRef ?? undefined}
-        skills={ctx.skills}
-        onImageExpand={ctx.onImageExpand}
-        lineBreaks
-      />
-    </div>
+    <p className="truncate py-1 text-sm text-muted-foreground" data-live-message>
+      {line}
+    </p>
   );
 }
 
@@ -528,15 +519,23 @@ export function LiveWorkEntryTimelineRow({
 
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
   const intent = liveIntentGroup(row.groupedEntries, row.notes ?? [], m);
-  const heading = failed ? label : intent?.heading || label;
+  const thinkingFallback =
+    row.entry.itemType === "reasoning"
+      ? (workEntryHeading(row.entry) ?? (row.active ? gt`Thinking` : gt`Thought`))
+      : label;
+  const heading = row.writingReply ? gt`Writing the reply` : intent?.heading || thinkingFallback;
   const kinds = toolKindsOf(row.groupedEntries);
   const showTiles = kinds.some((kind) => kind !== "other");
   const heldHeading = useHeldValue(
     heading,
-    failed ? `fail:${row.entry.id}:${heading}` : (intent?.key ?? heading),
+    row.writingReply ? "writing-reply" : (intent?.key ?? heading),
     LIVE_LABEL_HOLD_MS,
   );
-  const shownHeading = failed ? heading : heldHeading;
+  const shownHeading =
+    row.writingReply ||
+    (intent !== undefined && (heldHeading === gt`Thinking` || heldHeading === gt`Thought`))
+      ? heading
+      : heldHeading;
   const lifted = row.active ? toolKindOf(row.entry) : null;
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
 
@@ -552,10 +551,7 @@ export function LiveWorkEntryTimelineRow({
         aria-expanded={row.expanded}
         onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
       >
-        <WithElapsed
-          startedAt={row.startedAt}
-          tiles={showTiles && <ToolTiles kinds={kinds} lifted={lifted} live />}
-        >
+        <WithElapsed tiles={showTiles && <ToolTiles kinds={kinds} lifted={lifted} live />}>
           <span className="flex min-w-0 items-center gap-1">
             <LiveActivityRow
               label={shownHeading}
