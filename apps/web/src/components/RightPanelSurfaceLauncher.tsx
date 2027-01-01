@@ -14,6 +14,7 @@ import {
   type ReactElement,
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -63,15 +64,18 @@ type SurfaceArtKind =
 const STICKER_BASE_CLASS =
   "overflow-visible drop-shadow-sm transition-transform duration-200 ease-out group-hover:drop-shadow-md group-data-[highlighted=true]:drop-shadow-md motion-reduce:transition-none";
 
+const STICKER_BACKING_CLASS = "fill-surface-launcher-sticker stroke-surface-launcher-sticker";
+
 function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
+  const browserClipId = useId();
   switch (kind) {
     case "browser":
       return (
         <svg
           aria-hidden="true"
-          width="66"
-          height="50"
-          viewBox="0 0 66 50"
+          width="60"
+          height="52"
+          viewBox="0 0 60 52"
           fill="none"
           className={cn(
             STICKER_BASE_CLASS,
@@ -79,40 +83,81 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
           )}
         >
           <rect
-            x="2"
-            y="10"
-            width="62"
-            height="30"
-            rx="10"
-            className="fill-card stroke-card"
+            x="4"
+            y="4"
+            width="50"
+            height="42"
+            rx="11"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3"
           />
+          <clipPath id={browserClipId}>
+            <rect x="5.5" y="5.5" width="47" height="39" rx="9.5" />
+          </clipPath>
+          <g clipPath={`url(#${browserClipId})`}>
+            <rect x="5.5" y="5.5" width="47" height="39" className="fill-surface-browser-bg" />
+            <rect x="5.5" y="5.5" width="47" height="11" className="fill-surface-browser-chrome" />
+            <line
+              x1="5.5"
+              y1="16.5"
+              x2="52.5"
+              y2="16.5"
+              className="stroke-surface-browser-border"
+              strokeWidth="1"
+            />
+            <circle cx="12.5" cy="11.2" r="1.6" className="fill-error" />
+            <circle cx="17.5" cy="11.2" r="1.6" className="fill-warning" />
+            <circle cx="22.5" cy="11.2" r="1.6" className="fill-success" />
+            <rect
+              x="27"
+              y="9"
+              width="19"
+              height="4.4"
+              rx="2.2"
+              className="fill-foreground/10 dark:fill-foreground/14"
+            />
+            <rect
+              x="10.5"
+              y="20.5"
+              width="25"
+              height="5"
+              rx="2.2"
+              className="fill-info/20 dark:fill-info/25"
+            />
+            <rect
+              x="10.5"
+              y="28.5"
+              width="31"
+              height="2.6"
+              rx="1.3"
+              className="fill-foreground/14 dark:fill-foreground/18"
+            />
+            <rect
+              x="10.5"
+              y="33.5"
+              width="19"
+              height="2.6"
+              rx="1.3"
+              className="fill-foreground/10 dark:fill-foreground/12"
+            />
+          </g>
           <rect
-            x="3.5"
-            y="11.5"
-            width="59"
-            height="27"
-            rx="8.5"
-            className="fill-foreground/8 stroke-foreground/18"
+            x="5.5"
+            y="5.5"
+            width="47"
+            height="39"
+            rx="9.5"
+            className="stroke-surface-browser-border"
             strokeWidth="1.2"
           />
-          <text
-            x="11"
-            y="28.6"
-            className="fill-foreground/80 font-sans"
-            fontSize="10.5"
-            fontWeight="600"
-          >
-            https://
-          </text>
-          <rect
-            x="53.5"
-            y="18.5"
-            width="1.6"
-            height="13"
-            rx="0.8"
-            className="fill-info opacity-0 motion-safe:group-hover:animate-surface-launcher-caret motion-safe:group-data-[highlighted=true]:animate-surface-launcher-caret"
-          />
+          <g className="svg-transform-fill-box origin-center drop-shadow-sm motion-safe:group-hover:animate-surface-launcher-cursor-float motion-safe:group-data-[highlighted=true]:animate-surface-launcher-cursor-float">
+            <path
+              d="M38 27.5L43.5 43.8L46.7 38.6L51.3 45L53.9 43.1L49.3 36.8L54.5 34L38 27.5Z"
+              className="fill-black stroke-white"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+          </g>
         </svg>
       );
 
@@ -135,7 +180,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="50"
             height="45"
             rx="11"
-            className="fill-card stroke-card"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3"
           />
           <rect
@@ -144,34 +189,31 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="47"
             height="42"
             rx="9.5"
-            className="fill-foreground stroke-foreground/80 dark:fill-code dark:stroke-border"
+            className="fill-surface-terminal-bg stroke-surface-terminal-bg"
             strokeWidth="1.2"
           />
-          <circle cx="13" cy="12" r="1.6" className="fill-error" />
-          <circle cx="18.2" cy="12" r="1.6" className="fill-warning" />
-          <circle cx="23.4" cy="12" r="1.6" className="fill-success" />
           <path
-            d="M12.5 23.5L17.5 27.2L12.5 31"
-            className="stroke-success"
-            strokeWidth="2.1"
+            d="M13 17L18 21L13 25"
+            className="stroke-white"
+            strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           <rect
-            x="21"
-            y="29.3"
-            width="7"
-            height="2.1"
-            rx="1"
-            className="fill-background dark:fill-foreground motion-safe:group-hover:animate-surface-launcher-caret motion-safe:group-data-[highlighted=true]:animate-surface-launcher-caret"
+            x="21.5"
+            y="23.2"
+            width="7.5"
+            height="2.2"
+            rx="1.1"
+            className="fill-white motion-safe:group-hover:animate-surface-launcher-caret motion-safe:group-data-[highlighted=true]:animate-surface-launcher-caret"
           />
           <rect
-            x="12.5"
-            y="37"
-            width="28"
+            x="13"
+            y="31.5"
+            width="27"
             height="2.6"
             rx="1.3"
-            className="svg-transform-fill-box origin-left scale-x-40 fill-info opacity-50 transition-[transform,opacity] duration-200 ease-out motion-safe:group-hover:scale-x-100 motion-safe:group-hover:opacity-100 motion-safe:group-data-[highlighted=true]:scale-x-100 motion-safe:group-data-[highlighted=true]:opacity-100"
+            className="svg-transform-fill-box origin-left scale-x-40 fill-white opacity-45 transition-[transform,translate,scale,opacity] duration-200 ease-out motion-safe:group-hover:scale-x-100 motion-safe:group-hover:opacity-90 motion-safe:group-data-[highlighted=true]:scale-x-100 motion-safe:group-data-[highlighted=true]:opacity-90 motion-reduce:transition-none"
           />
         </svg>
       );
@@ -191,21 +233,21 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
         >
           <path
             d="M5 12C5 8.1 8.1 5 12 5H21.2C22.8 5 24.3 5.7 25.3 6.9L27.4 9.5H46C49.9 9.5 53 12.6 53 16.5V38C53 41.9 49.9 45 46 45H12C8.1 45 5 41.9 5 38V12Z"
-            className="fill-card stroke-card"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3.2"
           />
           <path
             d="M6.5 12.5C6.5 9.2 9.2 6.5 12.5 6.5H20.8C22.1 6.5 23.4 7.1 24.2 8.1L26.5 11H45.5C48.8 11 51.5 13.7 51.5 17V37.5C51.5 40.8 48.8 43.5 45.5 43.5H12.5C9.2 43.5 6.5 40.8 6.5 37.5V12.5Z"
             className="fill-surface-folder-back"
           />
-          <g className="svg-transform-fill-box origin-bottom transition-transform duration-200 ease-out motion-safe:group-hover:-translate-y-2 motion-safe:group-hover:-rotate-6 motion-safe:group-data-[highlighted=true]:-translate-y-2 motion-safe:group-data-[highlighted=true]:-rotate-6">
+          <g className="svg-transform-fill-box origin-bottom transition-transform duration-200 ease-out motion-safe:group-hover:-translate-y-2 motion-safe:group-hover:-rotate-6 motion-safe:group-data-[highlighted=true]:-translate-y-2 motion-safe:group-data-[highlighted=true]:-rotate-6 motion-reduce:transition-none">
             <rect
               x="13"
               y="14"
               width="20"
               height="19"
               rx="3"
-              className="fill-card stroke-border"
+              className="fill-surface-paper-front stroke-surface-paper-border"
               strokeWidth="1"
             />
             <line
@@ -213,7 +255,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
               y1="19"
               x2="27.5"
               y2="19"
-              className="stroke-muted-foreground/65"
+              className="stroke-surface-paper-line"
               strokeWidth="1.4"
               strokeLinecap="round"
             />
@@ -222,19 +264,19 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
               y1="22.5"
               x2="23.5"
               y2="22.5"
-              className="stroke-muted-foreground/35"
+              className="stroke-surface-paper-border"
               strokeWidth="1.4"
               strokeLinecap="round"
             />
           </g>
-          <g className="svg-transform-fill-box origin-bottom transition-transform duration-200 ease-out motion-safe:group-hover:-translate-y-1.5 motion-safe:group-hover:rotate-6 motion-safe:group-data-[highlighted=true]:-translate-y-1.5 motion-safe:group-data-[highlighted=true]:rotate-6">
+          <g className="svg-transform-fill-box origin-bottom transition-transform duration-200 ease-out motion-safe:group-hover:-translate-y-1.5 motion-safe:group-hover:rotate-6 motion-safe:group-data-[highlighted=true]:-translate-y-1.5 motion-safe:group-data-[highlighted=true]:rotate-6 motion-reduce:transition-none">
             <rect
               x="24.5"
               y="15"
               width="20"
               height="18"
               rx="3"
-              className="fill-muted stroke-border"
+              className="fill-surface-paper-back stroke-surface-paper-border"
               strokeWidth="1"
             />
             <line
@@ -253,7 +295,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="45"
             height="28.5"
             rx="6.5"
-            className="svg-transform-fill-box origin-bottom fill-surface-folder-front transition-transform duration-200 ease-out motion-safe:group-hover:scale-y-90 motion-safe:group-hover:-skew-x-3 motion-safe:group-data-[highlighted=true]:scale-y-90 motion-safe:group-data-[highlighted=true]:-skew-x-3"
+            className="svg-transform-fill-box origin-bottom fill-surface-folder-front transition-transform duration-200 ease-out motion-safe:group-hover:scale-y-90 motion-safe:group-hover:-skew-x-3 motion-safe:group-data-[highlighted=true]:scale-y-90 motion-safe:group-data-[highlighted=true]:-skew-x-3 motion-reduce:transition-none"
           />
         </svg>
       );
@@ -277,7 +319,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="48"
             height="45"
             rx="11"
-            className="fill-card stroke-card"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3"
           />
           <rect
@@ -286,7 +328,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="45"
             height="42"
             rx="9.5"
-            className="fill-background stroke-border"
+            className="fill-background stroke-border dark:stroke-foreground/15"
             strokeWidth="1.2"
           />
           <rect
@@ -297,7 +339,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             rx="1.6"
             className="fill-muted-foreground/35"
           />
-          <g className="transition-[transform,opacity] duration-200 ease-out motion-safe:group-hover:-translate-x-0.5 motion-safe:group-hover:opacity-55 motion-safe:group-data-[highlighted=true]:-translate-x-0.5 motion-safe:group-data-[highlighted=true]:opacity-55">
+          <g className="transition-[transform,translate,scale,opacity] duration-200 ease-out motion-safe:group-hover:-translate-x-0.5 motion-safe:group-hover:opacity-55 motion-safe:group-data-[highlighted=true]:-translate-x-0.5 motion-safe:group-data-[highlighted=true]:opacity-55 motion-reduce:transition-none">
             <rect
               x="10"
               y="18"
@@ -321,7 +363,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
               className="fill-diff-deletion/75"
             />
           </g>
-          <g className="transition-transform duration-200 ease-out motion-safe:group-hover:translate-x-0.5 motion-safe:group-data-[highlighted=true]:translate-x-0.5">
+          <g className="transition-[transform,translate,scale,opacity] duration-200 ease-out motion-safe:group-hover:translate-x-0.5 motion-safe:group-data-[highlighted=true]:translate-x-0.5 motion-reduce:transition-none">
             <rect
               x="10"
               y="28"
@@ -375,7 +417,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="28"
             height="47"
             rx="8.5"
-            className="fill-card stroke-card"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3"
           />
           <rect
@@ -410,7 +452,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="15"
             height="6.8"
             rx="3.4"
-            className="svg-transform-fill-box origin-right translate-y-0.5 scale-90 fill-surface-imessage-green opacity-75 transition-[transform,opacity] duration-200 ease-out motion-safe:group-hover:translate-y-0 motion-safe:group-hover:scale-100 motion-safe:group-hover:opacity-100 motion-safe:group-data-[highlighted=true]:translate-y-0 motion-safe:group-data-[highlighted=true]:scale-100 motion-safe:group-data-[highlighted=true]:opacity-100"
+            className="svg-transform-fill-box origin-right translate-y-0.5 scale-90 fill-surface-imessage-green opacity-75 transition-[transform,translate,scale,opacity] duration-200 ease-out motion-safe:group-hover:translate-y-0 motion-safe:group-hover:scale-100 motion-safe:group-hover:opacity-100 motion-safe:group-data-[highlighted=true]:translate-y-0 motion-safe:group-data-[highlighted=true]:scale-100 motion-safe:group-data-[highlighted=true]:opacity-100 motion-reduce:transition-none"
           />
           <rect
             x="17"
@@ -438,7 +480,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
         >
           <path
             d="M7 22C7 12.6 14.6 5 24 5H34C43.4 5 51 12.6 51 22C51 31.4 43.4 39 34 39H23L13.5 46.5L15.4 38.2C10.3 35.6 7 29.3 7 22Z"
-            className="fill-card stroke-card"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3.2"
             strokeLinejoin="round"
           />
@@ -486,7 +528,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="46"
             height="44"
             rx="11"
-            className="fill-card stroke-card"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3"
           />
           <rect
@@ -556,7 +598,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="49"
             height="35"
             rx="11.5"
-            className="fill-card stroke-card"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3"
           />
           <rect
@@ -565,7 +607,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="46"
             height="32"
             rx="10"
-            className="fill-muted stroke-border"
+            className="fill-muted stroke-border dark:stroke-foreground/15"
             strokeWidth="1.2"
           />
           <g className="svg-transform-fill-box origin-center transition-transform duration-200 ease-out motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-rotate-6 motion-safe:group-data-[highlighted=true]:translate-x-0.5 motion-safe:group-data-[highlighted=true]:-rotate-6">
@@ -612,7 +654,7 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             width="42"
             height="34"
             rx="12"
-            className="fill-card stroke-card"
+            className={STICKER_BACKING_CLASS}
             strokeWidth="3.2"
           />
           <line
@@ -630,14 +672,20 @@ function SurfaceTileArtwork({ kind }: { kind: SurfaceArtKind }) {
             r="2.8"
             className="svg-transform-fill-box origin-center fill-warning opacity-0 motion-safe:group-hover:animate-surface-launcher-antenna-ping motion-safe:group-data-[highlighted=true]:animate-surface-launcher-antenna-ping"
           />
-          <circle cx="29" cy="6" r="2.6" className="fill-warning stroke-card" strokeWidth="1.2" />
+          <circle
+            cx="29"
+            cy="6"
+            r="2.6"
+            className="fill-warning stroke-surface-launcher-sticker"
+            strokeWidth="1.2"
+          />
           <rect
             x="9.5"
             y="13.5"
             width="39"
             height="31"
             rx="10.5"
-            className="fill-muted stroke-border"
+            className="fill-muted stroke-border dark:stroke-foreground/15"
             strokeWidth="1.2"
           />
           <rect
@@ -734,9 +782,9 @@ function useSurfaceLauncherActions(props: RightPanelSurfaceLauncherProps, onSele
     },
     {
       art: "diff" as const,
-      label: msg("Diff"),
+      label: msg("Changes"),
       icon: FileDiff,
-      shortcut: "D",
+      shortcut: "C",
       available: props.diffAvailable,
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.diff),
       onClick: wrap(props.onAddDiff),
@@ -746,7 +794,7 @@ function useSurfaceLauncherActions(props: RightPanelSurfaceLauncherProps, onSele
       label: msg("Device"),
       description: msg("Watch an iOS Simulator or Android Emulator."),
       icon: Smartphone,
-      shortcut: "M",
+      shortcut: "D",
       available: props.deviceAvailable,
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.device),
       onClick: wrap(props.onAddDevice),
@@ -851,7 +899,7 @@ function SurfaceLauncherGrid(props: {
                   }}
                   onClick={action.onClick}
                   className={cn(
-                    "relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center transition-[background-color,transform] duration-150 ease-out active:scale-98",
+                    "relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl p-3 text-center transition-[background-color,transform,scale] duration-150 ease-out active:scale-98",
                     "hover:bg-foreground/5 focus-visible:bg-foreground/5 focus-visible:outline-none dark:hover:bg-foreground/7 dark:focus-visible:bg-foreground/7",
                     highlighted &&
                       "bg-foreground/5 dark:bg-foreground/7 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",

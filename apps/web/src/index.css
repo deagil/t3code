@@ -294,14 +294,24 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-voice-level-in: voice-level-in 240ms ease-out;
   /* Hover-triggered micro-animations for the right-panel surface launcher tiles. */
   --animate-surface-launcher-caret: surface-launcher-caret 900ms steps(2, start) infinite;
+  --animate-surface-launcher-cursor-float: surface-launcher-cursor-float 2.2s ease-in-out infinite;
   --animate-surface-launcher-blink: surface-launcher-blink 360ms ease 1;
-  --animate-surface-launcher-dot-hop-1: surface-launcher-dot-hop 440ms
-    cubic-bezier(0.22, 1, 0.36, 1) 0ms 1;
-  --animate-surface-launcher-dot-hop-2: surface-launcher-dot-hop 440ms
-    cubic-bezier(0.22, 1, 0.36, 1) 90ms 1;
-  --animate-surface-launcher-dot-hop-3: surface-launcher-dot-hop 440ms
-    cubic-bezier(0.22, 1, 0.36, 1) 180ms 1;
+  --animate-surface-launcher-dot-hop-1: surface-launcher-dot-hop 1200ms
+    cubic-bezier(0.22, 1, 0.36, 1) 0ms infinite;
+  --animate-surface-launcher-dot-hop-2: surface-launcher-dot-hop 1200ms
+    cubic-bezier(0.22, 1, 0.36, 1) 120ms infinite;
+  --animate-surface-launcher-dot-hop-3: surface-launcher-dot-hop 1200ms
+    cubic-bezier(0.22, 1, 0.36, 1) 240ms infinite;
   --animate-surface-launcher-antenna-ping: surface-launcher-antenna-ping 500ms ease-out 1;
+  --color-surface-launcher-sticker: var(--surface-launcher-sticker);
+  --color-surface-browser-bg: var(--surface-browser-bg);
+  --color-surface-browser-chrome: var(--surface-browser-chrome);
+  --color-surface-browser-border: var(--surface-browser-border);
+  --color-surface-terminal-bg: #111113;
+  --color-surface-paper-front: #ffffff;
+  --color-surface-paper-back: #f4f4f5;
+  --color-surface-paper-border: #d4d4d8;
+  --color-surface-paper-line: #a1a1aa;
   --color-surface-folder-back: #3b9ee6;
   --color-surface-folder-front: #66c2ff;
   --color-surface-imessage-blue: #007aff;
@@ -811,6 +821,22 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+@keyframes surface-launcher-cursor-float {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate(-2px, -2.5px) rotate(-5deg);
+  }
+  50% {
+    transform: translate(1px, -3.5px) rotate(3deg);
+  }
+  75% {
+    transform: translate(2px, -1px) rotate(-2deg);
+  }
+}
+
 @keyframes surface-launcher-blink {
   0%,
   100% {
@@ -823,11 +849,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 @keyframes surface-launcher-dot-hop {
   0%,
+  45%,
   100% {
     transform: translateY(0);
   }
-  45% {
-    transform: translateY(-2.5px);
+  20% {
+    transform: translateY(-2.8px);
   }
 }
 
@@ -1499,6 +1526,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --toolbar-control-hover: var(--accent);
   --surface-raised: color-mix(in srgb, var(--card) 20%, transparent);
   --right-panel-surface: var(--card);
+  --surface-launcher-sticker: var(--card);
+  --surface-browser-bg: #ffffff;
+  --surface-browser-chrome: #f4f4f5;
+  --surface-browser-border: #d4d4d8;
   --foreground: var(--color-zinc-900);
   --card: var(--color-white);
   --card-foreground: var(--color-zinc-900);
@@ -1575,6 +1606,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     --background: #000;
     --surface-raised: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
     --right-panel-surface: var(--card);
+    --surface-launcher-sticker: color-mix(in srgb, var(--card) 83%, var(--foreground));
+    --surface-browser-bg: #23262f;
+    --surface-browser-chrome: #2f333f;
+    --surface-browser-border: #434857;
     --foreground: var(--color-neutral-100);
     --card: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
     --card-foreground: var(--color-neutral-100);

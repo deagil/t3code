@@ -211,6 +211,33 @@ describe("add surface launcher", () => {
     });
     await expect.element(menu).not.toBeInTheDocument();
   });
+
+  it("opens Changes with C and Device with D in the surface launcher", async () => {
+    const onAddDiff = vi.fn();
+    const onAddDevice = vi.fn();
+    await using screen = await render(
+      panel(DIFF_SURFACE, [], {
+        open: true,
+        activeSurfaceId: null,
+        children: null,
+        onAddDiff,
+        onAddDevice,
+      }),
+    );
+    const launcher = screen.getByRole("group", { name: "Open a surface" });
+    await expect
+      .element(launcher.getByRole("button", { name: /^Changes/ }))
+      .toHaveAttribute("aria-keyshortcuts", "C");
+    await expect
+      .element(launcher.getByRole("button", { name: /^Device/ }))
+      .toHaveAttribute("aria-keyshortcuts", "D");
+
+    launcher.element().focus();
+    await userEvent.keyboard("c");
+    await userEvent.keyboard("d");
+    expect(onAddDiff).toHaveBeenCalledTimes(1);
+    expect(onAddDevice).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("preview file tab context menu", () => {
