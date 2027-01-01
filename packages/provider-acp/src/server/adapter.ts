@@ -94,9 +94,11 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import {
   commandDescription,
+  toolCallDescriptionFields,
   formatReadToolLabel,
   formatSearchToolLabel,
   searchToolLabelParts,
+  withToolCallDescription,
 } from "@t3tools/shared/toolActivity";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
@@ -5278,6 +5280,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   : `${mcpIdentity.server}.${mcpIdentity.tool}`,
               input: merged.data.rawInput ?? null,
               output: merged.data.rawOutput ?? merged.data.content ?? null,
+              ...toolCallDescriptionFields(
+                mcpIdentity?.input ??
+                  unknownRecord(unknownRecord(merged.data.rawInput)?.arguments) ??
+                  merged.data.rawInput,
+                mcpIdentity === undefined
+                  ? (merged.title ?? merged.kind)
+                  : `${mcpIdentity.server}.${mcpIdentity.tool}`,
+              ),
             },
           });
         });
@@ -5477,7 +5487,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               const rawInputRecord = unknownRecord(toolCall.data.rawInput);
               const rawOutputRecord = unknownRecord(rawOutput);
               const mcpIdentity = extractMcpToolCallIdentity(toolCall);
-              const turnItem: OrchestrationV2TurnItem =
+              let turnItem: OrchestrationV2TurnItem =
                 mcpIdentity !== undefined
                   ? {
                       ...base,
@@ -5504,6 +5514,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       toolCall,
                       searchedFile: yield* isSearchedFile(toolCall),
                     });
+              turnItem = withToolCallDescription(
+                turnItem,
+                mcpIdentity !== undefined
+                  ? (mcpIdentity.input ??
+                      unknownRecord(rawInputRecord?.arguments) ??
+                      rawInputRecord)
+                  : unknownRecord(toolCall.data.rawInput),
+                mcpIdentity !== undefined
+                  ? `${mcpIdentity.server}.${mcpIdentity.tool}`
+                  : (toolCall.title ?? toolCall.kind),
+              );
               yield* emitProviderEvent({ type: "turn_item.updated", driver, turnItem });
               return true;
             }
@@ -7409,6 +7430,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               input,
               ...(output === undefined ? {} : { output }),
             };
+            turnItem = withToolCallDescription(turnItem, input, toolName);
             yield* emitProviderEvent({ type: "turn_item.updated", driver, turnItem });
             yield* rearmDeferredFinalize(context);
             return;
@@ -7422,6 +7444,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               ),
             });
           }
+          turnItem = withToolCallDescription(
+            turnItem,
+            unknownRecord(toolCall.data.rawInput),
+            toolCall.title ?? toolCall.kind,
+          );
           yield* emitProviderEvent({ type: "turn_item.updated", driver, turnItem });
           if (
             turnItem.type === "command_execution" &&

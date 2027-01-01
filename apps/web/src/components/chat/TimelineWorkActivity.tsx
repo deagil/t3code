@@ -5,13 +5,13 @@ import { memo, use, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { cn } from "~/lib/utils";
 import type { WorkLogEntry } from "../../session-logic";
 import { TimelineRowCtx, WorkGroupViewCtx, type TimelineWorkEntry } from "./timelineRowContext";
+import { SimpleWorkEntryRow } from "./TimelineWorkEntryRow";
 import { WorkLogButton } from "./WorkLog";
 import { visibleAssistantText } from "./thoughtSections";
 import {
   condensedRunDiff,
   condensedRunFailed,
   condensedRunPassed,
-  condensedRunTargetList,
   condensedRunTargets,
   condensedToolRuns,
   latestPlan,
@@ -319,7 +319,6 @@ function CondensedRunRow({
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const targets = condensedRunTargets(run, workspaceRoot);
-  const allTargets = condensedRunTargetList(run, workspaceRoot);
   const diff = condensedRunDiff(run);
   const failed = condensedRunFailed(run);
   const passed = condensedRunPassed(run);
@@ -356,16 +355,16 @@ function CondensedRunRow({
         }
       />
       {open ? (
-        <ul className="ps-1" data-work-run-targets>
-          {allTargets.map((target) => (
-            <li
-              key={target}
-              className="truncate px-0.5 py-0.5 font-mono text-xs text-muted-foreground"
-            >
-              {target}
-            </li>
+        <div className="ps-1">
+          {run.entries.map((entry) => (
+            <SimpleWorkEntryRow
+              key={entry.id}
+              bare
+              workEntry={entry}
+              workspaceRoot={workspaceRoot}
+            />
           ))}
-        </ul>
+        </div>
       ) : null}
     </div>
   );

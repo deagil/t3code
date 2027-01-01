@@ -437,7 +437,7 @@ export function resolvePanelFilePath(
     : path;
 }
 
-export function assetMediaActionsSource(input: {
+function assetMediaActionsSource(input: {
   readonly environmentId: EnvironmentId;
   readonly resource: ChatMarkdownAssetResource;
   readonly kind: "image" | "video";

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 
+import { CARET_ACTIVITY_INSTRUCTIONS } from "./caretActivityInstructions.ts";
 import {
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
@@ -9,10 +10,18 @@ describe("buildRuntimeInstructions", () => {
   it("lists a multi-folder thread's folders and leaves single-folder text unchanged", () => {
     const base = { runtimeMode: "full-access", interactionMode: "default" } as const;
     const single = buildRuntimeInstructions({ harness: "Codex" });
+    const withoutLinking = buildRuntimeInstructions({
+      harness: "Codex",
+      pullRequestLinking: false,
+    });
     assert.equal(
       single,
-      `${buildRuntimeInstructions({ harness: "Codex", pullRequestLinking: false })}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`,
+      withoutLinking.replace(
+        `\n\n${CARET_ACTIVITY_INSTRUCTIONS}`,
+        `\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}\n\n${CARET_ACTIVITY_INSTRUCTIONS}`,
+      ),
     );
+    assert.include(single, CARET_ACTIVITY_INSTRUCTIONS);
     assert.equal(
       buildRuntimeInstructions({ harness: "Codex", runtimePolicy: { ...base, cwd: "/work/app" } }),
       single,

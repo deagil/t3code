@@ -83,4 +83,18 @@ describe("Muse item presentation", () => {
       output: `Muse reported ${status}.\nNative explanation`,
     });
   });
+
+  it("keeps a Muse tool description on the stored presentation", () => {
+    expect(
+      museToolPresentation(
+        item({
+          tool: "read_file",
+          args: JSON.stringify({
+            path: "src/auth.ts",
+            description: "Reading the session check",
+          }),
+        }),
+      ),
+    ).toMatchObject({ description: "Reading the session check" });
+  });
 });

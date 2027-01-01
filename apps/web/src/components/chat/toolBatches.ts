@@ -110,21 +110,3 @@ export function batchToolCalls(entries: ReadonlyArray<WorkLogEntry>): ToolBatch[
   push("think", pending.slice(settled));
   return batches;
 }
-
-/** The calls that name a batch; thoughts and the lookups it absorbed are left out. */
-export function batchHeadlineEntries(batch: ToolBatch): WorkLogEntry[] {
-  const own = batch.entries.filter((entry) => groupOf(toolKindOf(entry)) === batch.group);
-  return own.length > 0 ? own : batch.entries;
-}
-
-/** The name of the one file a read or edit is about. */
-export function toolTargetFileName(entry: WorkLogEntry): string | undefined {
-  const item = entry.structuredPayload;
-  let path: unknown = entry.viewedImagePath ?? entry.changedFiles?.[0];
-  if (item?.type === "file_change") path = item.fileName;
-  else if (item?.type === "dynamic_tool" && item.input && typeof item.input === "object") {
-    const input = item.input as { path?: unknown; file_path?: unknown };
-    path = input.path ?? input.file_path ?? path;
-  }
-  return typeof path === "string" ? path.split(/[\\/]/).findLast(Boolean) : undefined;
-}

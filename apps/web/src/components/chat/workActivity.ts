@@ -19,6 +19,10 @@ import { thoughtHeading } from "./thoughtSections";
 export const LIVE_LABEL_HOLD_MS = 4000;
 export const LONG_RUNNING_STEP_MS = 8000;
 
+export type WorkActivityHeadingOptions = {
+  readonly planHeading?: string;
+};
+
 export interface WorkActivityNote {
   readonly beforeEntryId: string;
   readonly message: { readonly id: string; readonly text: string; readonly createdAt: string };
@@ -141,7 +145,7 @@ export function shortCommandTarget(command: string): string {
   return shortenTarget(compact);
 }
 
-export function condensedEntryTarget(
+function condensedEntryTarget(
   entry: WorkLogEntry,
   action: ToolGroupAction,
   workspaceRoot?: string,
@@ -212,13 +216,47 @@ function intentFamily(entry: WorkLogEntry): IntentFamily {
   }
 }
 
+function workEntryAgentLabel(entry: WorkLogEntry): string | undefined {
+  const description =
+    entry.structuredPayload && "description" in entry.structuredPayload
+      ? entry.structuredPayload.description
+      : undefined;
+  const label = typeof description === "string" ? description.trim() : "";
+  return label.length > 0 ? label : undefined;
+}
+
+function latestAgentLabel(entries: ReadonlyArray<WorkLogEntry>): string | undefined {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const label = workEntryAgentLabel(entries[index]!);
+    if (label) return label;
+  }
+  return undefined;
+}
+
 function familyRuns(entries: ReadonlyArray<WorkLogEntry>): WorkLogEntry[][] {
   const runs: WorkLogEntry[][] = [];
+  let currentLabel: string | undefined;
   for (const entry of entries) {
     if (entry.itemType === "reasoning" || entry.itemType === "todo_list") continue;
     const last = runs.at(-1);
-    if (last && intentFamily(last[0]!) === intentFamily(entry)) last.push(entry);
-    else runs.push([entry]);
+    const label = workEntryAgentLabel(entry);
+    if (!last) {
+      runs.push([entry]);
+      currentLabel = label;
+      continue;
+    }
+    if (label !== undefined && currentLabel !== undefined && label !== currentLabel) {
+      runs.push([entry]);
+      currentLabel = label;
+      continue;
+    }
+    if (label !== undefined) currentLabel = label;
+    if (currentLabel === undefined && intentFamily(last[0]!) !== intentFamily(entry)) {
+      runs.push([entry]);
+      currentLabel = label;
+      continue;
+    }
+    last.push(entry);
   }
   return runs;
 }
@@ -267,7 +305,11 @@ function mergeGroup(steps: WorkActivityStep[], group: WorkActivityGroup) {
   steps.push({ kind: "group", group });
 }
 
-function groupsFromEntries(entries: ReadonlyArray<WorkLogEntry>, resolve: M): WorkActivityStep[] {
+function groupsFromEntries(
+  entries: ReadonlyArray<WorkLogEntry>,
+  resolve: M,
+  options: WorkActivityHeadingOptions = {},
+): WorkActivityStep[] {
   const steps: WorkActivityStep[] = [];
   let pendingHeading: string | undefined;
   let pendingKey: string | undefined;
@@ -286,7 +328,11 @@ function groupsFromEntries(entries: ReadonlyArray<WorkLogEntry>, resolve: M): Wo
         heldIntent = pendingHeading;
         pendingHeading = undefined;
       }
-      const heading = heldIntent ?? derivedIntentHeading(groupEntries, resolve);
+      const heading =
+        latestAgentLabel(groupEntries) ??
+        options.planHeading ??
+        heldIntent ??
+        derivedIntentHeading(groupEntries, resolve);
       mergeGroup(steps, {
         key: pendingKey ?? groupEntries[0]!.id,
         heading,
@@ -298,16 +344,38 @@ function groupsFromEntries(entries: ReadonlyArray<WorkLogEntry>, resolve: M): Wo
   return steps;
 }
 
+/** The in-progress step of the latest plan, when the agent is on one. */
+function currentPlanItem(entries: ReadonlyArray<WorkLogEntry>): string | undefined {
+  const plan = latestPlan(entries);
+  return plan?.steps.find((step) => step.status === "running")?.text;
+}
+
+export function latestPlan(
+  entries: ReadonlyArray<WorkLogEntry>,
+): Extract<NonNullable<WorkLogEntry["structuredPayload"]>, { type: "todo_list" }> | undefined {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const payload = entries[index]?.structuredPayload;
+    if (payload?.type === "todo_list") return payload;
+  }
+  return undefined;
+}
+
 /** Intent groups, thoughts, and mid-turn messages in the order they happened. */
 export function workActivitySteps(
   entries: ReadonlyArray<WorkLogEntry>,
   notes: ReadonlyArray<WorkActivityNote> = [],
   resolve: M = mSource,
+  options: WorkActivityHeadingOptions = {},
 ): WorkActivityStep[] {
+  const planHeading = options.planHeading ?? currentPlanItem(entries);
+  const headingOptions: WorkActivityHeadingOptions = {
+    ...options,
+    ...(planHeading === undefined ? {} : { planHeading }),
+  };
   const steps: WorkActivityStep[] = [];
   let run: WorkLogEntry[] = [];
   const flush = () => {
-    steps.push(...groupsFromEntries(run, resolve));
+    steps.push(...groupsFromEntries(run, resolve, headingOptions));
     run = [];
   };
   for (const entry of entries) {
@@ -326,35 +394,20 @@ export function liveIntentGroup(
   entries: ReadonlyArray<WorkLogEntry>,
   notes: ReadonlyArray<WorkActivityNote> = [],
   resolve: M = mSource,
+  options: WorkActivityHeadingOptions = {},
 ): WorkActivityGroup | undefined {
-  const group = workActivitySteps(entries, notes, resolve).findLast(
+  const group = workActivitySteps(entries, notes, resolve, options).findLast(
     (step): step is Extract<WorkActivityStep, { kind: "group" }> => step.kind === "group",
   )?.group;
-  const plan = currentPlanItem(entries);
+  const label = group ? latestAgentLabel(group.entries) : undefined;
+  if (label && group) return { ...group, heading: label };
+  const plan = options.planHeading ?? currentPlanItem(entries);
   if (!plan) return group;
-  const thought = entries.some((entry) => workEntryHeading(entry) === group?.heading);
-  if (group && thought) return group;
   return {
     key: group?.key ?? "plan",
     heading: plan,
     entries: group?.entries ?? [],
   };
-}
-
-/** The in-progress step of the latest plan, when the agent is on one. */
-export function currentPlanItem(entries: ReadonlyArray<WorkLogEntry>): string | undefined {
-  const plan = latestPlan(entries);
-  return plan?.steps.find((step) => step.status === "running")?.text;
-}
-
-export function latestPlan(
-  entries: ReadonlyArray<WorkLogEntry>,
-): Extract<NonNullable<WorkLogEntry["structuredPayload"]>, { type: "todo_list" }> | undefined {
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const payload = entries[index]?.structuredPayload;
-    if (payload?.type === "todo_list") return payload;
-  }
-  return undefined;
 }
 
 export function condensedToolRuns(entries: ReadonlyArray<WorkLogEntry>): CondensedToolRun[] {

@@ -292,4 +292,32 @@ describe("openCodeToolTurnItem", () => {
       ],
     });
   });
+
+  it("keeps an OpenCode tool description on the stored turn item", () => {
+    const item = openCodeToolTurnItem(
+      {
+        id: TurnItemId.make("read-item"),
+        threadId: ThreadId.make("thread"),
+        runId: null,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 0,
+        status: "completed",
+        title: "read",
+        startedAt: null,
+        completedAt: null,
+        updatedAt: DateTime.makeUnsafe("2026-11-04T00:00:00Z"),
+      },
+      {
+        name: "read",
+        input: { filePath: "src/auth.ts", description: "Reading the session check" },
+        output: "export const token",
+        completedMetadata: undefined,
+      },
+    );
+    expect(item).toMatchObject({ description: "Reading the session check" });
+  });
 });

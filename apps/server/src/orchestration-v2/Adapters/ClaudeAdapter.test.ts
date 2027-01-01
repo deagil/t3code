@@ -1071,6 +1071,8 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.equal(systemPrompt.preset, "claude_code");
     assert.include(systemPrompt.append ?? "", "Use `delegate_task`");
     assert.include(systemPrompt.append ?? "", "call `t3_background_wait`");
+    assert.include(systemPrompt.append ?? "", "call `send_to_user`");
+    assert.include(systemPrompt.append ?? "", "3-5 words, -ing verb first");
     assert.notInclude(systemPrompt.append ?? "", "## Caret devices");
 
     const logged = ClaudeAdapter.loggedClaudeQueryOptions(options);
@@ -6233,6 +6235,46 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
         input: "Get-ChildItem",
         output: "README.md",
       });
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("keeps a Claude tool description on the stored turn item", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Check the auth flow");
+      yield* h.claude.emitAndWait(
+        F.assistantToolUse({
+          id: "bash-desc",
+          name: "Bash",
+          input: { command: "cat src/auth.ts", description: "Checking the auth flow" },
+        }),
+      );
+      yield* h.claude.emitAndWait(
+        F.toolResult(
+          { toolUseId: "bash-desc", content: "export const token" },
+          { toolUseResult: { stdout: "export const token", stderr: "", interrupted: false } },
+        ),
+      );
+      yield* h.claude.emitAndWait(
+        F.assistantToolUse({
+          id: "read-desc",
+          name: "Read",
+          input: { file_path: "src/auth.ts", description: "Reading the session check" },
+        }),
+      );
+      yield* h.claude.emitAndWait(
+        F.toolResult({ toolUseId: "read-desc", content: "export const token" }),
+      );
+      yield* h.finishTurn("Checked");
+      const items = h.harness.eventsOf("turn_item.updated").map((e) => e.turnItem);
+      assert.equal(
+        items.findLast((item) => item.nativeItemRef?.nativeId === "bash-desc")?.description,
+        "Checking the auth flow",
+      );
+      assert.equal(
+        items.findLast((item) => item.nativeItemRef?.nativeId === "read-desc")?.description,
+        "Reading the session check",
+      );
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 

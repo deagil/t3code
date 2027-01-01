@@ -361,8 +361,7 @@ export function liveActivityToolStatus(status: string | undefined, presentTense:
 
 export function workEntryCommandDescription(entry: WorkLogPresentationEntry, resolve: M) {
   const item = entry.structuredPayload;
-  if (item?.type !== "command_execution") return undefined;
-  const label = item.description?.trim();
+  const label = item && "description" in item ? item.description?.trim() : undefined;
   if (!label) return undefined;
   const status = entry.toolLifecycleStatus;
   if (status === "declined") return resolve(msg`Declined · ${{ label }}`);
@@ -685,13 +684,6 @@ function viewedImagePathOf(entry: WorkLogPresentationEntry): string | null {
   );
 }
 
-/** Distinct images the agent opened across a tool group, in viewing order. */
-export function workEntriesViewedImagePaths(
-  entries: ReadonlyArray<WorkLogPresentationEntry>,
-): string[] {
-  return workEntriesViewedImages(entries).flatMap(({ path, pending }) => (pending ? [] : path));
-}
-
 export interface ViewedImage {
   readonly path: string;
   /** Only running Reads opened it, so its file may not exist yet; show a placeholder, not a request. */
@@ -699,7 +691,7 @@ export interface ViewedImage {
   readonly dimensions?: AssetImageDimensions;
 }
 
-/** {@link workEntriesViewedImagePaths}, plus the images a running Read is opening. */
+/** Distinct images the agent opened across a tool group, including ones a running Read is still opening. */
 export function workEntriesViewedImages(
   entries: ReadonlyArray<WorkLogPresentationEntry>,
 ): ViewedImage[] {

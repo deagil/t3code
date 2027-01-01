@@ -39,6 +39,7 @@
     "./server/ProviderHost": "./src/server/ProviderHost.ts",
     "./server/ProviderLatestVersions": "./src/server/ProviderLatestVersions.ts",
     "./server/randomUuid": "./src/server/randomUuid.ts",
+    "./server/caretActivityInstructions": "./src/server/caretActivityInstructions.ts",
     "./server/runtimeInstructions": "./src/server/runtimeInstructions.ts",
     "./server/selectionTransition": "./src/server/selectionTransition.ts",
     "./server/snapshot": "./src/server/snapshot.ts",

@@ -2,7 +2,7 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemStatus,
 } from "@t3tools/contracts/orchestrationV2";
-import { commandDescription } from "@t3tools/shared/toolActivity";
+import { commandDescription, withToolCallDescription } from "@t3tools/shared/toolActivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -93,69 +93,71 @@ export function museToolPresentation(
     item.objective ??
     "";
   const output = detail ? [detail, text].filter(Boolean).join("\n") : text;
-
-  if (isMuseCommand(item)) {
-    return {
-      ...shared,
-      type: "command_execution",
-      ...commandDescription(args),
-      input: item.commandText ?? stringArg("command", "cmd") ?? item.args ?? "",
-      output,
-      ...(item.exitCode === undefined ? {} : { exitCode: item.exitCode }),
-    };
-  }
-  if (item.kind === "toolCall" && /write|edit|patch/i.test(toolName)) {
-    const fileName = stringArg("file_path", "path", "filePath")?.trim();
-    if (fileName) {
-      const oldStr = stringArg("old_string", "old_str", "oldStr", "oldText");
-      const newStr = stringArg("new_string", "new_str", "newStr", "newText", "content");
-      const diffStr = stringArg("diff", "patch", "diffStr");
+  const presentation = ((): MuseToolPresentation => {
+    if (isMuseCommand(item)) {
       return {
         ...shared,
-        type: "file_change",
-        fileName,
-        ...(oldStr === undefined ? {} : { oldStr }),
-        ...(newStr === undefined ? {} : { newStr }),
-        ...(diffStr === undefined ? {} : { diffStr }),
+        type: "command_execution",
+        ...commandDescription(args),
+        input: item.commandText ?? stringArg("command", "cmd") ?? item.args ?? "",
+        output,
+        ...(item.exitCode === undefined ? {} : { exitCode: item.exitCode }),
       };
     }
-  }
-  if (item.kind === "toolCall" && /web|browse|fetch/i.test(toolName)) {
-    const query = stringArg("query", "url", "pattern")?.trim();
-    const patterns = query ? [query] : [];
-    if (Array.isArray(args?.urls)) {
-      for (const value of args.urls) {
-        const url = typeof value === "string" ? URL.parse(value.trim()) : null;
-        if (url?.protocol === "https:" || url?.protocol === "http:") {
-          patterns.push(url.origin + url.pathname);
-        }
+    if (item.kind === "toolCall" && /write|edit|patch/i.test(toolName)) {
+      const fileName = stringArg("file_path", "path", "filePath")?.trim();
+      if (fileName) {
+        const oldStr = stringArg("old_string", "old_str", "oldStr", "oldText");
+        const newStr = stringArg("new_string", "new_str", "newStr", "newText", "content");
+        const diffStr = stringArg("diff", "patch", "diffStr");
+        return {
+          ...shared,
+          type: "file_change",
+          fileName,
+          ...(oldStr === undefined ? {} : { oldStr }),
+          ...(newStr === undefined ? {} : { newStr }),
+          ...(diffStr === undefined ? {} : { diffStr }),
+        };
       }
     }
-    const pageUrl = stringArg("url")?.trim();
-    const hits =
-      item.tool === "web_search" && !detail
-        ? Option.getOrUndefined(decodeWebSearchOutput(text))?.results.map(
-            ({ url, title, snippet }) => ({
-              ...(url?.trim() ? { url: url.trim() } : {}),
-              ...(title?.trim() ? { title: title.trim() } : {}),
-              ...(snippet ? { snippet } : {}),
-            }),
-          )
-        : undefined;
-    const results =
-      hits ?? (output ? [{ ...(pageUrl ? { url: pageUrl } : {}), snippet: output }] : []);
+    if (item.kind === "toolCall" && /web|browse|fetch/i.test(toolName)) {
+      const query = stringArg("query", "url", "pattern")?.trim();
+      const patterns = query ? [query] : [];
+      if (Array.isArray(args?.urls)) {
+        for (const value of args.urls) {
+          const url = typeof value === "string" ? URL.parse(value.trim()) : null;
+          if (url?.protocol === "https:" || url?.protocol === "http:") {
+            patterns.push(url.origin + url.pathname);
+          }
+        }
+      }
+      const pageUrl = stringArg("url")?.trim();
+      const hits =
+        item.tool === "web_search" && !detail
+          ? Option.getOrUndefined(decodeWebSearchOutput(text))?.results.map(
+              ({ url, title, snippet }) => ({
+                ...(url?.trim() ? { url: url.trim() } : {}),
+                ...(title?.trim() ? { title: title.trim() } : {}),
+                ...(snippet ? { snippet } : {}),
+              }),
+            )
+          : undefined;
+      const results =
+        hits ?? (output ? [{ ...(pageUrl ? { url: pageUrl } : {}), snippet: output }] : []);
+      return {
+        ...shared,
+        type: "web_search",
+        ...(patterns.length ? { patterns } : {}),
+        ...(results.length ? { results } : {}),
+      };
+    }
     return {
       ...shared,
-      type: "web_search",
-      ...(patterns.length ? { patterns } : {}),
-      ...(results.length ? { results } : {}),
+      type: "dynamic_tool",
+      toolName,
+      input: args ?? item.args ?? "",
+      output,
     };
-  }
-  return {
-    ...shared,
-    type: "dynamic_tool",
-    toolName,
-    input: args ?? item.args ?? "",
-    output,
-  };
+  })();
+  return withToolCallDescription(presentation, args, toolName);
 }

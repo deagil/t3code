@@ -19,6 +19,7 @@ import {
   dynamicToolTitle,
   formatReadToolLabel,
   formatSearchToolLabel,
+  withToolCallDescription,
 } from "@t3tools/shared/toolActivity";
 import { field, text } from "../unknownField.ts";
 import { shouldPrepareBackgroundCompaction } from "../BackgroundCompaction.ts";
@@ -3100,7 +3101,7 @@ const CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS = `
 const CLAUDE_SEND_TO_USER_INSTRUCTIONS = `
 ### Text the user must read mid-turn
 
-Text you write before a tool call may reach the user only as a one-line summary. When the user must read something in full before your turn ends, such as a draft, a code block, or what a question you're about to ask refers to, send it with \`send_to_user\`. Put everything else in your final reply.
+Text you write before a tool call may reach the user only as a one-line summary. When the user must read something before your turn ends, such as a draft, a code block, what a question you're about to ask refers to, or the short acknowledgement before multi-step work, send it with \`send_to_user\`. Don't repeat it in your reply.
 `;
 
 // Claude reads a CLAUDE.md that names a missing browser CLI as the user asking for it, and installs it.
@@ -9832,7 +9833,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                       input: claudeNativeToolInputValue(input.toolInput),
                       ...(outputValue === undefined ? {} : { output: outputValue }),
                     };
-          return { node, turnItem };
+          return {
+            node,
+            turnItem: withToolCallDescription(turnItem, nativeToolInput, input.toolName),
+          };
         };
 
         const emitToolCallArtifacts = Effect.fnUntraced(function* (artifacts: {
