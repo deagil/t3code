@@ -461,34 +461,6 @@ it.effect("only the invocation event distinguishes an HTML preview install failu
   );
 });
 
-it.effect("captures send_message results for providers that drop MCP outputs", () =>
-  Effect.gen(function* () {
-    const server = yield* McpServer.McpServer;
-    const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
-    const text = "I'll check the auth flow, then patch the expiry.";
-    const result = yield* server
-      .callTool({ name: "send_message", arguments: { text } })
-      .pipe(
-        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
-        Effect.provideService(McpSchema.McpServerClient, client),
-      );
-    expect(result.isError).not.toBe(true);
-    expect(yield* mcpSessions.takeToolResult(threadId, "send_message", { text })).toEqual({
-      sentMessage: text,
-    });
-  }).pipe(
-    Effect.provide(
-      McpHttpServer.layerMessageToolkit.pipe(
-        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provideMerge(McpProviderSessions.layer),
-        Layer.provide(
-          layerCoreSupport({ seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)] }),
-        ),
-      ),
-    ),
-  ),
-);
-
 it.effect("captures send_to_user results for providers that drop MCP outputs", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;

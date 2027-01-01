@@ -1286,31 +1286,6 @@ describe("HTML renders in the timeline", () => {
       text: sentMessage,
     });
     expect(rowsFor(entries, false)).toEqual(["message", "turn-fold", "sent-message", "message"]);
-    expect(turn(send("running")).some((entry) => entry.kind === "sent-message")).toBe(false);
-  });
-
-  it("shows a send_message call as a sent message", () => {
-    const text = "I'll check the auth flow, then patch the expiry.";
-    const send = (
-      status: OrchestrationV2TurnItem["status"],
-      output?: unknown,
-    ): OrchestrationV2TurnItem => ({
-      ...base("render", 2),
-      status,
-      type: "dynamic_tool",
-      toolName: "mcp__t3-code__send_message",
-      input: { text },
-      ...(output === undefined ? {} : { output }),
-    });
-    const entries = turn(
-      send("completed", { structuredContent: { sentMessage: text }, content: [] }),
-    );
-    expect(entries.find((entry) => entry.kind === "sent-message")).toMatchObject({
-      id: "render",
-      runId,
-      text,
-    });
-    expect(rowsFor(entries, false)).toEqual(["message", "turn-fold", "sent-message", "message"]);
     expect(rowsFor(entries, true)).toEqual([
       "message",
       "turn-fold",
@@ -1319,6 +1294,7 @@ describe("HTML renders in the timeline", () => {
       "work",
       "message",
     ]);
+    expect(turn(send("running")).some((entry) => entry.kind === "sent-message")).toBe(false);
   });
 
   it("hosts a captured MCP app after its tool row, from any provider's tool", () => {

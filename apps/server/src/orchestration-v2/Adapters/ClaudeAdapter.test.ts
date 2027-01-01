@@ -1071,7 +1071,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.equal(systemPrompt.preset, "claude_code");
     assert.include(systemPrompt.append ?? "", "Use `delegate_task`");
     assert.include(systemPrompt.append ?? "", "call `t3_background_wait`");
-    assert.include(systemPrompt.append ?? "", "call `send_message`");
+    assert.include(systemPrompt.append ?? "", "call `send_to_user`");
     assert.include(systemPrompt.append ?? "", "3-5 words, -ing verb first");
     assert.notInclude(systemPrompt.append ?? "", "## Caret devices");
 

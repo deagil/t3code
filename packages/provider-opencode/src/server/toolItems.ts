@@ -12,7 +12,6 @@ import {
 import {
   MAX_TOOL_OUTPUT_IMAGES,
   readToolOutputImage,
-  SEND_MESSAGE_TOOL_NAME,
   SEND_TO_USER_TOOL_NAME,
   sentMessageFromToolItem,
   type ToolOutputImage,
@@ -249,19 +248,8 @@ export function openCodeCodeModeHtmlRenders(
 export function openCodeCodeModeSentMessages(
   completedMetadata: unknown,
   mcpServerName: string,
-): ReadonlyArray<{
-  readonly index: number;
-  readonly input: Record<string, unknown>;
-  readonly toolName: string;
-}> {
-  return [
-    ...openCodeCodeModeToolCalls(completedMetadata, mcpServerName, SEND_TO_USER_TOOL_NAME).map(
-      (call) => ({ ...call, toolName: SEND_TO_USER_TOOL_NAME }),
-    ),
-    ...openCodeCodeModeToolCalls(completedMetadata, mcpServerName, SEND_MESSAGE_TOOL_NAME).map(
-      (call) => ({ ...call, toolName: SEND_MESSAGE_TOOL_NAME }),
-    ),
-  ].toSorted((left, right) => left.index - right.index);
+): ReadonlyArray<{ readonly index: number; readonly input: Record<string, unknown> }> {
+  return openCodeCodeModeToolCalls(completedMetadata, mcpServerName, SEND_TO_USER_TOOL_NAME);
 }
 
 const MAX_JSON_STRING_UNWRAP_DEPTH = 4;

@@ -967,7 +967,7 @@ describe("deriveMessagesTimelineRows", () => {
     });
   });
 
-  it("breaks live activity at a send_message so earlier tools stay in their own block", () => {
+  it("breaks live activity at a send_to_user so earlier tools stay in their own block", () => {
     const rows = deriveMessagesTimelineRows({
       timelineEntries: [
         {
