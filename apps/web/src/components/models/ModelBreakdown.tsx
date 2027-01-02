@@ -16,10 +16,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import {
-  useEnvironmentModelPreferences,
-  useToggleEnvironmentModelFavorite,
-} from "~/hooks/useSettings";
+import { useEnvironmentModelFavorites } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
@@ -71,8 +68,7 @@ export function ModelBreakdown({
   readonly onPick: ((model: ComparedModel, effort: string) => void) | null;
 }) {
   const gt = useGT();
-  const { favorites } = useEnvironmentModelPreferences(environmentId);
-  const toggleFavorite = useToggleEnvironmentModelFavorite(environmentId);
+  const { favorites, toggle: toggleFavorite } = useEnvironmentModelFavorites(environmentId);
   const favoriteKeys = new Set(
     favorites.map((favorite) => providerModelKey(favorite.provider, favorite.model)),
   );

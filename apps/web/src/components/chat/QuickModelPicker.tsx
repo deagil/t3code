@@ -12,7 +12,7 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
-import { useEnvironmentModelPreferences } from "~/hooks/useSettings";
+import { useEnvironmentModelFavorites } from "~/hooks/useSettings";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { registerModelPickerContent } from "../../modelPickerVisibility";
 import { useOwnerWindow } from "../../lib/ownerWindow";
@@ -184,7 +184,7 @@ function QuickModelPicker(
   const view = useOwnerWindow();
   const composerFloatingLayerProps = useComposerMenuProps();
   const applyThreadModelPick = useApplyThreadModelPick();
-  const { favorites } = useEnvironmentModelPreferences(props.environmentId);
+  const { favorites } = useEnvironmentModelFavorites(props.environmentId);
   const stickyOptions = useComposerDraftStore((store) => store.stickyOptionsByModelByProvider);
   const rememberModelOptions = useComposerDraftStore((store) => store.rememberModelOptions);
   const setProviderModelOptions = useComposerDraftStore((store) => store.setProviderModelOptions);
