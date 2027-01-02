@@ -50,6 +50,7 @@ function runBootScript(options: {
   };
   const documentElement = {
     dataset: {} as Record<string, string | undefined>,
+    hasAttribute: (_name: string) => false,
     classList: {
       add: (name: string) => void classes.add(name),
       remove: (name: string) => void classes.delete(name),
