@@ -57,10 +57,7 @@ import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
 } from "../../keybindings";
-import {
-  useEnvironmentModelPreferences,
-  useToggleEnvironmentModelFavorite,
-} from "~/hooks/useSettings";
+import { useEnvironmentModelFavorites } from "~/hooks/useSettings";
 import { announce } from "~/lib/announce";
 import { cn } from "~/lib/utils";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
@@ -403,7 +400,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     [view, props.preparing],
   );
   const highlightedModelKeyRef = useRef<string | null>(null);
-  const { favorites } = useEnvironmentModelPreferences(props.environmentId);
+  const { favorites, toggle: toggleFavorite } = useEnvironmentModelFavorites(
+    props.environmentId,
+    props.preparing,
+  );
   const activeEntry = props.instanceEntries.find(
     (entry) => entry.instanceId === props.activeInstanceId,
   );
@@ -498,7 +498,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const serverKeybindings = useAtomValue(primaryServerKeybindingsAtom);
   const keybindings = providedKeybindings ?? serverKeybindings;
   const [searchHeight, setSearchHeight] = useState(0);
-  const toggleFavorite = useToggleEnvironmentModelFavorite(props.environmentId);
 
   const focusSearchInput = () => {
     searchInputRef.current?.focus({ preventScroll: true });
@@ -1038,6 +1037,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               ? {
                   disabledInstanceIds: lockedDisabledInstanceIds,
                   getDisabledInstanceTooltip: (entry: ProviderInstanceEntry) =>
+                    getModelDisabledReason?.(entry.instanceId, "") ??
                     gt`${{ provider: entry.displayName }} is unavailable in this thread. Start a new thread to switch providers.`,
                 }
               : {})}
@@ -1106,7 +1106,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 setSearchQuery(e.target.value);
               }}
               onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                if (
+                  e.nativeEvent.isComposing ||
+                  e.keyCode === 229 ||
+                  ((e.key === "Enter" || e.key === "Escape") &&
+                    (e.repeat ||
+                      e.altKey ||
+                      e.ctrlKey ||
+                      e.metaKey ||
+                      (e.key === "Escape" && e.shiftKey)))
+                ) {
                   (e as typeof e & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
                   e.stopPropagation();
                   return;
