@@ -57,8 +57,57 @@ import {
 const OVERLAY_ATTRIBUTE = "data-t3code-annotation-ui";
 const INPUT_LAYER_ATTRIBUTE = "data-t3code-annotation-input";
 const Z_INDEX_OVERLAY = 2147483646;
-const PRIMARY = "var(--t3-primary)";
-const PRIMARY_FILL = "color-mix(in srgb, var(--t3-primary) 10%, transparent)";
+const HIGHLIGHT = "var(--t3-annotation-highlight)";
+const HIGHLIGHT_BORDER = 2;
+const HIGHLIGHT_GAP = 2;
+const HIGHLIGHT_OUTSET = HIGHLIGHT_BORDER + HIGHLIGHT_GAP;
+const LABEL_FLARE = 8;
+const LABEL_RADIUS = 8;
+const LABEL_HEIGHT_FALLBACK = 23;
+const LABEL_AVOID_GAP = 6;
+
+const rectsOverlap = (left: DOMRect, right: DOMRect, pad: number): boolean =>
+  left.left < right.right + pad &&
+  left.right + LABEL_FLARE > right.left - pad &&
+  left.top < right.bottom + pad &&
+  left.bottom > right.top - pad;
+
+const annotationTabPath = (
+  width: number,
+  height: number,
+  placement: "above" | "below",
+  roundedEnd: boolean,
+): string => {
+  const flare = roundedEnd ? 0 : LABEL_FLARE;
+  const radius = Math.min(LABEL_RADIUS, height / 2, Math.max(0, (width - flare) / 2));
+  const right = width - flare;
+  if (placement === "above" && roundedEnd) {
+    return `M0 ${height} L 0 ${radius} Q 0 0 ${radius} 0 L ${right - radius} 0 Q ${right} 0 ${right} ${radius} L ${right} ${height - radius} Q ${right} ${height} ${right - radius} ${height} Z`;
+  }
+  if (placement === "below" && roundedEnd) {
+    return `M0 0 L 0 ${height - radius} Q 0 ${height} ${radius} ${height} L ${right - radius} ${height} Q ${right} ${height} ${right} ${height - radius} L ${right} ${radius} Q ${right} 0 ${right - radius} 0 Z`;
+  }
+  if (placement === "above") {
+    return `M0 ${height} L 0 ${radius} Q 0 0 ${radius} 0 L ${right - radius} 0 Q ${right} 0 ${right} ${radius} L ${right} ${height - flare} Q ${right} ${height} ${width} ${height} Z`;
+  }
+  return `M0 0 L 0 ${height - radius} Q 0 ${height} ${radius} ${height} L ${right - radius} ${height} Q ${right} ${height} ${right} ${height - radius} L ${right} ${flare} Q ${right} 0 ${width} 0 Z`;
+};
+
+const veilClipPath = (rects: ReadonlyArray<PreviewAnnotationRect>): string => {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const holes = rects
+    .filter((rect) => rect.width > 0 && rect.height > 0)
+    .map((rect) => {
+      const left = Math.max(0, rect.x);
+      const top = Math.max(0, rect.y);
+      const right = Math.min(width, rect.x + rect.width);
+      const bottom = Math.min(height, rect.y + rect.height);
+      return `M${left} ${top}H${right}V${bottom}H${left}Z`;
+    })
+    .join("");
+  return `path(evenodd, "M0 0H${width}V${height}H0Z ${holes}")`;
+};
 const MAX_MARQUEE_ELEMENTS = 20;
 const ELEMENT_CONTEXT_TIMEOUT_MS = 5_000;
 const CONTENT_LAYER_Z_INDEX = 1;
@@ -363,7 +412,7 @@ function createBox(color: string, fill: string): HTMLDivElement {
     "pointer-events:none",
     `border:2px solid ${color}`,
     `background:${fill}`,
-    "border-radius:3px",
+    "border-radius:4px",
     "box-sizing:border-box",
     "display:none",
     `z-index:${CONTENT_LAYER_Z_INDEX}`,
@@ -417,37 +466,150 @@ function visibleElementRect(element: Element): PreviewAnnotationRect {
   return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
+function highlightFrameRect(rect: PreviewAnnotationRect): PreviewAnnotationRect {
+  const left = Math.max(0, rect.x - HIGHLIGHT_OUTSET);
+  const top = Math.max(0, rect.y - HIGHLIGHT_OUTSET);
+  const right = Math.min(window.innerWidth, rect.x + rect.width + HIGHLIGHT_OUTSET);
+  const bottom = Math.min(window.innerHeight, rect.y + rect.height + HIGHLIGHT_OUTSET);
+  return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
 function createLabel(): HTMLDivElement {
   const label = document.createElement("div");
   label.setAttribute(OVERLAY_ATTRIBUTE, "");
-  label.className =
-    "fixed z-1 max-w-70 overflow-hidden rounded-md bg-primary px-2 py-1 font-sans text-xs font-semibold text-primary-foreground shadow-md";
-  label.style.cssText = [
-    "position:fixed",
-    "pointer-events:none",
-    "white-space:nowrap",
-    "text-overflow:ellipsis",
-    `z-index:${CONTENT_LAYER_Z_INDEX}`,
-  ].join(";");
+  label.className = "t3-annotation-label";
+  const shape = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  shape.classList.add("t3-annotation-label-shape");
+  shape.setAttribute("aria-hidden", "true");
+  shape.append(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+  const text = document.createElement("span");
+  text.className = "t3-annotation-label-text";
+  label.append(shape, text);
   return label;
 }
 
-function updateSelectedVisual(target: SelectedElement): void {
+function paintLabelShape(label: HTMLElement): void {
+  const shape = label.querySelector(".t3-annotation-label-shape");
+  const path = shape?.querySelector("path");
+  if (
+    !(shape instanceof Element) ||
+    shape.namespaceURI !== "http://www.w3.org/2000/svg" ||
+    !(path instanceof Element) ||
+    path.namespaceURI !== "http://www.w3.org/2000/svg"
+  )
+    return;
+  const bodyWidth = label.offsetWidth;
+  const bodyHeight = label.offsetHeight;
+  if (bodyWidth <= 0 || bodyHeight <= 0) return;
+  const roundedEnd = label.dataset.end === "round";
+  const width = bodyWidth + (roundedEnd ? 0 : LABEL_FLARE);
+  shape.setAttribute("viewBox", `0 0 ${width} ${bodyHeight}`);
+  const placement = label.dataset.placement === "below" ? "below" : "above";
+  path.setAttribute("d", annotationTabPath(width, bodyHeight, placement, roundedEnd));
+}
+
+function overlayBoxRect(node: HTMLElement): PreviewAnnotationRect | null {
+  if (node.style.display === "none" || node.style.display === "") return null;
+  const match = /^translate\(([-\d.]+)px,\s*([-\d.]+)px\)$/.exec(node.style.transform);
+  const width = Number.parseFloat(node.style.width);
+  const height = Number.parseFloat(node.style.height);
+  if (!match || !Number.isFinite(width) || !Number.isFinite(height)) return null;
+  return { x: Number(match[1]), y: Number(match[2]), width, height };
+}
+
+function hideHighlight(outline: HTMLElement, label: HTMLElement): void {
+  outline.style.display = "none";
+  label.style.display = "none";
+}
+
+function labelText(label: HTMLElement): HTMLElement {
+  const text = label.querySelector(".t3-annotation-label-text");
+  if (!(text instanceof HTMLElement)) throw new Error("annotation label text missing");
+  return text;
+}
+
+function positionHighlight(
+  outline: HTMLElement,
+  label: HTMLElement,
+  rect: PreviewAnnotationRect,
+  text: string,
+  avoid?: HTMLElement | ReadonlyArray<HTMLElement> | null,
+): void {
+  if (rect.width <= 0 || rect.height <= 0) {
+    hideHighlight(outline, label);
+    return;
+  }
+  const frame = highlightFrameRect(rect);
+  positionBox(outline, frame);
+  labelText(label).textContent = text;
+  label.style.display = "block";
+  const labelHeight = label.offsetHeight || LABEL_HEIGHT_FALLBACK;
+  const labelWidth = label.offsetWidth || 80;
+  const maxLeft = Math.max(0, window.innerWidth - labelWidth - LABEL_FLARE);
+  let placement: "above" | "below" = frame.y >= labelHeight ? "above" : "below";
+  let left = Math.min(Math.max(0, frame.x), maxLeft);
+  const place = (): void => {
+    label.dataset.placement = placement;
+    const top = placement === "above" ? frame.y - labelHeight + 1 : frame.y + frame.height - 1;
+    const maxTop = Math.max(0, window.innerHeight - labelHeight);
+    label.style.transform = `translate(${left}px, ${Math.min(Math.max(0, top), maxTop)}px)`;
+    label.dataset.end = left + labelWidth > frame.x + frame.width + 0.5 ? "round" : "flare";
+    paintLabelShape(label);
+    const alignedLeft = left <= frame.x + 0.5;
+    if (placement === "above") {
+      outline.style.borderTopLeftRadius = alignedLeft ? "0" : "4px";
+      outline.style.borderTopRightRadius = "4px";
+      outline.style.borderBottomLeftRadius = "4px";
+      outline.style.borderBottomRightRadius = "4px";
+    } else {
+      outline.style.borderTopLeftRadius = "4px";
+      outline.style.borderTopRightRadius = "4px";
+      outline.style.borderBottomLeftRadius = alignedLeft ? "0" : "4px";
+      outline.style.borderBottomRightRadius = "4px";
+    }
+  };
+  place();
+  const obstacles = avoid == null ? [] : Array.isArray(avoid) ? avoid : [avoid];
+  const overlapping = obstacles.find((obstacle) => {
+    if (obstacle.style.display === "none") return false;
+    return rectsOverlap(
+      label.getBoundingClientRect(),
+      obstacle.getBoundingClientRect(),
+      LABEL_AVOID_GAP,
+    );
+  });
+  if (!overlapping) return;
+  const avoidRect = overlapping.getBoundingClientRect();
+  const rightOfAvoid = avoidRect.right + LABEL_AVOID_GAP;
+  const leftOfAvoid = avoidRect.left - LABEL_AVOID_GAP - labelWidth - LABEL_FLARE;
+  if (rightOfAvoid <= maxLeft) left = rightOfAvoid;
+  else if (leftOfAvoid >= 0) left = leftOfAvoid;
+  else if (placement === "above" && frame.y + frame.height + labelHeight <= window.innerHeight) {
+    placement = "below";
+    left = Math.min(Math.max(0, frame.x), maxLeft);
+  } else if (placement === "below" && frame.y >= labelHeight) {
+    placement = "above";
+    left = Math.min(Math.max(0, frame.x), maxLeft);
+  }
+  place();
+}
+
+function updateSelectedVisual(
+  target: SelectedElement,
+  avoid?: HTMLElement | ReadonlyArray<HTMLElement> | null,
+): void {
   if (!target.element.isConnected) {
-    target.outline.style.display = "none";
-    target.label.style.display = "none";
+    hideHighlight(target.outline, target.label);
     return;
   }
   target.rect = rectFromDomRect(target.element.getBoundingClientRect());
-  const rect = visibleElementRect(target.element);
-  positionBox(target.outline, rect);
-  if (rect.width === 0 || rect.height === 0) {
-    target.label.style.display = "none";
-    return;
-  }
-  target.label.textContent = describeRawElement(target.element);
-  target.label.style.display = "block";
-  target.label.style.transform = `translate(${Math.max(4, rect.x)}px, ${Math.max(4, rect.y - 22)}px)`;
+  positionHighlight(
+    target.outline,
+    target.label,
+    visibleElementRect(target.element),
+    describeRawElement(target.element),
+    avoid,
+  );
 }
 
 // Everything the page's world returns is page-controlled, so each field is checked, not trusted.
@@ -619,13 +781,19 @@ function startAnnotation(
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, cursorSheet];
   shadowRoot.appendChild(root);
 
-  const hoverOutline = createBox(PRIMARY, PRIMARY_FILL);
-  const marqueeBox = createBox(PRIMARY, PRIMARY_FILL);
-  root.append(hoverOutline, marqueeBox);
+  const veil = document.createElement("div");
+  veil.setAttribute(OVERLAY_ATTRIBUTE, "");
+  veil.className = "t3-annotation-veil";
+  const hoverOutline = createBox(HIGHLIGHT, "transparent");
+  const hoverLabel = createLabel();
+  const marqueeBox = createBox(HIGHLIGHT, "transparent");
+  root.append(veil, hoverOutline, hoverLabel, marqueeBox);
   let hoverPoint: PreviewAnnotationPoint | null = null;
+  let paintVeil = (): void => {};
   const clearHoverOutline = (): void => {
     hoverPoint = null;
-    hoverOutline.style.display = "none";
+    hideHighlight(hoverOutline, hoverLabel);
+    paintVeil();
   };
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -646,18 +814,18 @@ function startAnnotation(
   const editor = document.createElement("div");
   editor.setAttribute(OVERLAY_ATTRIBUTE, "");
   editor.className =
-    "pointer-events-auto fixed hidden max-h-[calc(100vh-16px)] w-[min(360px,calc(100vw-16px))] flex-col overflow-hidden rounded-xl border border-border bg-popover/96 text-popover-foreground shadow-2xl backdrop-blur-xl";
+    "pointer-events-auto fixed hidden max-h-[calc(100vh-16px)] w-[min(360px,calc(100vw-16px))] flex-col overflow-hidden rounded-2xl border border-border bg-popover/96 text-popover-foreground shadow-lg backdrop-blur-xl";
   editor.style.zIndex = String(CHROME_LAYER_Z_INDEX);
   root.appendChild(editor);
 
   const composerRow = document.createElement("div");
-  composerRow.className = "flex items-start gap-2 p-2";
+  composerRow.className = "flex items-center gap-0.5 px-1.5 pb-1.5 pt-0.5";
 
   const adjust = createButton("", "Expand annotation editor");
   adjust.setAttribute("aria-label", "Expand annotation editor");
   adjust.setAttribute("aria-expanded", "false");
   adjust.className +=
-    " h-8 w-8 shrink-0 bg-muted p-0 text-muted-foreground hover:bg-accent hover:text-accent-foreground";
+    " h-7 w-7 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-accent hover:text-accent-foreground";
   adjust.replaceChildren(
     createSvg(document, [
       "svg",
@@ -677,25 +845,34 @@ function startAnnotation(
     ]),
   );
   composerRow.appendChild(adjust);
+  const dragHandle = document.createElement("button");
+  dragHandle.type = "button";
+  dragHandle.textContent = "⠿";
+  dragHandle.title = "Drag annotation editor";
+  dragHandle.className =
+    "hidden h-7 w-6 shrink-0 cursor-grab select-none border-0 bg-transparent p-0 font-sans text-lg font-bold leading-5 text-muted-foreground";
+  composerRow.appendChild(dragHandle);
 
   const comment = document.createElement("textarea");
   comment.placeholder = "Describe the change…";
   comment.setAttribute("dir", "auto");
   comment.rows = 1;
   comment.className =
-    "min-h-8 max-h-24 min-w-0 flex-1 resize-none overflow-y-hidden border-0 border-b border-b-transparent bg-transparent px-0 py-1.5 font-sans text-sm leading-5 text-foreground outline-none ring-0 placeholder:text-muted-foreground focus:border-b-primary focus:outline-none focus:ring-0";
+    "min-h-7 max-h-24 w-full resize-none overflow-y-hidden border-0 bg-transparent px-0 py-0 font-sans text-sm leading-5 text-foreground outline-none ring-0 placeholder:text-muted-foreground focus:outline-none focus:ring-0";
   // The textarea keeps its place and height under the level bars; only its text hides.
   const commentField = document.createElement("div");
-  commentField.className = "min-w-0 flex-1";
+  commentField.className = "min-w-0 px-3 pt-2.5";
   commentField.style.position = "relative";
   comment.classList.add("w-full");
   const levelCanvas = document.createElement("canvas");
   levelCanvas.className =
-    "pointer-events-none absolute inset-x-0 top-0 h-8 w-full text-muted-foreground";
+    "pointer-events-none absolute inset-x-3 top-2.5 h-7 text-muted-foreground";
   levelCanvas.setAttribute("aria-hidden", "true");
   levelCanvas.hidden = true;
   commentField.append(comment, levelCanvas);
-  composerRow.appendChild(commentField);
+  const composerSpacer = document.createElement("div");
+  composerSpacer.className = "min-w-0 flex-1";
+  composerRow.appendChild(composerSpacer);
 
   // Recording happens in the application renderer, which owns the microphone consent.
   // This guest only draws the controls, forwards trusted gestures, and mirrors state.
@@ -729,12 +906,13 @@ function startAnnotation(
   ];
   const voiceButton = createButton("", "Start voice input");
   voiceButton.replaceChildren(createSvg(document, micIcon));
-  voiceButton.className += " h-8 w-8 shrink-0 p-0 text-muted-foreground";
+  voiceButton.className +=
+    " h-7 w-7 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-accent hover:text-accent-foreground";
   voiceButton.hidden = true;
   voiceButton.setAttribute("aria-label", "Start voice input");
   composerRow.appendChild(voiceButton);
   const voiceSkip = createButton("Skip", "Skip transcript cleanup");
-  voiceSkip.className += " h-8 shrink-0 px-2.5";
+  voiceSkip.className += " h-7 shrink-0 rounded-full px-2.5";
   voiceSkip.hidden = true;
   composerRow.insertBefore(voiceSkip, voiceButton);
   // Only an error has a row of its own: what went wrong and a way to dismiss it.
@@ -974,15 +1152,26 @@ function startAnnotation(
     }
   };
 
-  const dragHandle = document.createElement("button");
-  dragHandle.type = "button";
-  dragHandle.textContent = "⠿";
-  dragHandle.title = "Drag annotation editor";
-  dragHandle.className =
-    "hidden h-8 w-6 shrink-0 cursor-grab select-none border-0 bg-transparent p-0 font-sans text-lg font-bold leading-5 text-muted-foreground";
-  composerRow.appendChild(dragHandle);
-
-  const submit = createButton("Attach", "Attach annotation and screenshot (Enter)");
+  const submit = createButton("", "Attach annotation and screenshot (Enter)");
+  submit.setAttribute("aria-label", "Attach annotation and screenshot");
+  submit.replaceChildren(
+    createSvg(document, [
+      "svg",
+      { viewBox: "0 0 14 14", width: "14", height: "14", fill: "none", "aria-hidden": "true" },
+      [
+        [
+          "path",
+          {
+            d: "M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5",
+            stroke: "currentColor",
+            "stroke-width": "1.8",
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          },
+        ],
+      ],
+    ]),
+  );
   const updateSendHint = () => {
     submit.title = sendEnabled
       ? "Attach annotation and screenshot (Enter). Send with Cmd/Ctrl+Enter."
@@ -990,18 +1179,42 @@ function startAnnotation(
   };
   updateSendHint();
   submit.className +=
-    " h-8 shrink-0 border-primary bg-primary px-3 text-primary-foreground shadow-sm hover:bg-primary/90";
+    " h-7 w-7 shrink-0 rounded-full border-transparent bg-primary p-0 text-primary-foreground shadow-xs hover:bg-primary/90";
   composerRow.appendChild(submit);
-  editor.append(composerRow, voiceRow, voiceProgress);
+  editor.append(commentField, composerRow, voiceRow, voiceProgress);
 
   const stylePanel = document.createElement("div");
   stylePanel.className =
     "hidden max-h-[min(176px,calc(100vh-180px))] overflow-auto border-t border-border bg-muted/40 px-3";
   editor.appendChild(stylePanel);
 
+  const chromeToAvoid = (): HTMLElement[] => {
+    const items = [toolbar];
+    if (editor.offsetWidth > 0 && editor.offsetHeight > 0) items.push(editor);
+    return items;
+  };
   const selected = new Map<Element, SelectedElement>();
   const regions: PreviewAnnotationRegionTarget[] = [];
   const strokes: PreviewAnnotationStrokeTarget[] = [];
+  paintVeil = (): void => {
+    const holes: PreviewAnnotationRect[] = [];
+    const hoverRect = overlayBoxRect(hoverOutline);
+    if (hoverRect) holes.push(hoverRect);
+    for (const target of selected.values()) {
+      const rect = visibleElementRect(target.element);
+      if (rect.width > 0 && rect.height > 0) holes.push(highlightFrameRect(rect));
+    }
+    for (const region of regions) holes.push(region.rect);
+    const marqueeRect = overlayBoxRect(marqueeBox);
+    if (marqueeRect) holes.push(marqueeRect);
+    if (holes.length === 0) {
+      veil.style.display = "none";
+      veil.style.clipPath = "";
+      return;
+    }
+    veil.style.display = "block";
+    veil.style.clipPath = veilClipPath(holes);
+  };
   const styleChanges = new Map<string, PreviewAnnotationStyleChange>();
   const toolButtons = new Map<AnnotationTool, HTMLButtonElement>();
   // Chromium draws a PDF in its own viewer frame, so pointer and key input over it
@@ -1025,6 +1238,10 @@ function startAnnotation(
   } | null = null;
   let pendingCapture = false;
   let editorExpanded = false;
+  const syncEditorChrome = (): void => {
+    editor.classList.toggle("w-[min(360px,calc(100vw-16px))]", !editorExpanded);
+    editor.classList.toggle("w-[min(420px,calc(100vw-16px))]", editorExpanded);
+  };
   let editorWasShown = false;
   let editorPosition: { left: number; top: number } | null = null;
   let editorDrag: { pointerId: number; offsetX: number; offsetY: number } | null = null;
@@ -1050,10 +1267,12 @@ function startAnnotation(
       sendVoice("cancel");
     }
     editor.style.display = hasTargets ? "flex" : "none";
+    syncEditorChrome();
     submit.disabled = !hasTargets || voicePhase === "preparing" || pendingCapture;
     submit.style.opacity = hasTargets ? "1" : "0.45";
     adjust.disabled = !hasTargets;
     stylePanel.style.display = editorExpanded && selected.size > 0 ? "grid" : "none";
+    paintVeil();
     queueEditorLayout();
     if (hasTargets && !editorWasShown) {
       editorWasShown = true;
@@ -1112,7 +1331,7 @@ function startAnnotation(
     const target: SelectedElement = {
       id: nextId("element"),
       element,
-      outline: createBox(PRIMARY, PRIMARY_FILL),
+      outline: createBox(HIGHLIGHT, "transparent"),
       label: createLabel(),
       baselineCssText: null,
       editedProperties: new Set(),
@@ -1120,7 +1339,7 @@ function startAnnotation(
     };
     selected.set(element, target);
     root.append(target.outline, target.label);
-    updateSelectedVisual(target);
+    updateSelectedVisual(target, chromeToAvoid());
     if (editorExpanded) {
       stylePanel.style.display = "grid";
       syncStyleControls();
@@ -1158,8 +1377,9 @@ function startAnnotation(
         previousValue,
         value,
       });
-      updateSelectedVisual(target);
+      updateSelectedVisual(target, chromeToAvoid());
     }
+    paintVeil();
   };
 
   const textSection = createStyleSection();
@@ -1252,7 +1472,7 @@ function startAnnotation(
   opacity.max = "1";
   opacity.step = "0.05";
   opacity.value = "1";
-  opacity.style.accentColor = PRIMARY;
+  opacity.style.accentColor = HIGHLIGHT;
   opacity.addEventListener("input", () => setStyleForSelected("opacity", opacity.value));
   colorsSection.appendChild(createField("Opacity", opacity));
 
@@ -1450,9 +1670,21 @@ function startAnnotation(
   const getAnnotationBounds = (): PreviewAnnotationRect | null =>
     unionRects(
       [
-        ...Array.from(selected.values(), (target) => visibleElementRect(target.element)).filter(
-          (rect) => rect.width > 0 && rect.height > 0,
-        ),
+        ...Array.from(selected.values(), (target) =>
+          highlightFrameRect(visibleElementRect(target.element)),
+        ).filter((rect) => rect.width > 0 && rect.height > 0),
+        ...Array.from(selected.values()).flatMap((target) => {
+          if (target.label.style.display === "none") return [];
+          const labelRect = target.label.getBoundingClientRect();
+          return [
+            {
+              x: labelRect.left,
+              y: labelRect.top,
+              width: labelRect.width + (target.label.dataset.end === "round" ? 0 : LABEL_FLARE),
+              height: labelRect.height,
+            },
+          ];
+        }),
         ...regions.map((region) => region.rect),
         ...strokes.map((stroke) => stroke.bounds),
       ],
@@ -1494,6 +1726,7 @@ function startAnnotation(
       if (editor.style.display === "none") return;
       if (editorExpanded && editorPosition) applyEditorPosition(editorPosition);
       else positionCompactEditor();
+      for (const target of selected.values()) updateSelectedVisual(target, chromeToAvoid());
     });
   }
 
@@ -1502,6 +1735,7 @@ function startAnnotation(
     if (!editorExpanded) {
       const rect = editor.getBoundingClientRect();
       editorExpanded = true;
+      syncEditorChrome();
       editorPosition = { left: rect.left, top: rect.top };
       stylePanel.style.display = selected.size > 0 ? "grid" : "none";
       dragHandle.style.display = "block";
@@ -1511,6 +1745,7 @@ function startAnnotation(
       if (selected.size > 0) syncStyleControls();
     } else {
       editorExpanded = false;
+      syncEditorChrome();
       editorPosition = null;
       stylePanel.style.display = "none";
       dragHandle.style.display = "none";
@@ -1563,12 +1798,21 @@ function startAnnotation(
   const paintHoverOutline = (): void => {
     if (hoverPoint === null) return;
     const target = pickFromPoint(hoverPoint.x, hoverPoint.y);
-    if (target) positionBox(hoverOutline, visibleElementRect(target));
-    else hoverOutline.style.display = "none";
+    if (target && !selected.has(target)) {
+      positionHighlight(
+        hoverOutline,
+        hoverLabel,
+        visibleElementRect(target),
+        describeRawElement(target),
+        chromeToAvoid(),
+      );
+    } else hideHighlight(hoverOutline, hoverLabel);
+    paintVeil();
   };
   const repaint = (): void => {
-    for (const target of selected.values()) updateSelectedVisual(target);
+    for (const target of selected.values()) updateSelectedVisual(target, chromeToAvoid());
     paintHoverOutline();
+    paintVeil();
     queueEditorLayout();
   };
   const onScroll = (): void => {
@@ -1670,6 +1914,7 @@ function startAnnotation(
         marqueeBox,
         normalizeRect(dragStart.x, dragStart.y, event.clientX, event.clientY),
       );
+      paintVeil();
       return;
     }
     if (tool === "draw" && activeStroke) {
@@ -1695,6 +1940,7 @@ function startAnnotation(
     if (tool === "select") {
       const target = pickFromPoint(event.clientX, event.clientY);
       if (target) toggleSelected(target, event.shiftKey);
+      clearHoverOutline();
       return;
     }
     if (tool === "erase") {
@@ -1734,15 +1980,13 @@ function startAnnotation(
     if (tool === "marquee") {
       const rect = normalizeRect(dragStart.x, dragStart.y, event.clientX, event.clientY);
       marqueeBox.style.display = "none";
+      paintVeil();
       if (isUsableRect(rect)) {
         const found = selectElementsInRect(rect);
         if (found === 0) {
           const region: PreviewAnnotationRegionTarget = { id: nextId("region"), rect };
           regions.push(region);
-          const regionBox = createBox(
-            PRIMARY,
-            "color-mix(in srgb, var(--t3-primary) 6%, transparent)",
-          );
+          const regionBox = createBox(HIGHLIGHT, "transparent");
           regionBox.setAttribute("data-region-id", region.id);
           positionBox(regionBox, rect);
           root.appendChild(regionBox);

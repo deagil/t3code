@@ -65,8 +65,8 @@ const pickAndAttach = async (element: Element) => {
   element.dispatchEvent(
     new PointerEvent("pointerdown", { button: 0, clientX: 100, clientY: 100, bubbles: true }),
   );
-  const attach = Array.from(shadowRoot.querySelectorAll("button")).find(
-    (button) => button.textContent === "Attach",
+  const attach = shadowRoot.querySelector<HTMLButtonElement>(
+    'button[aria-label="Attach annotation and screenshot"]',
   );
   const listenerIndex = listeners.mock.contexts.findIndex(
     (target, index) => target === attach && listeners.mock.calls[index]?.[0] === "click",
@@ -314,14 +314,14 @@ it("keeps the hover outline on the element under the pointer when the page scrol
     new PointerEvent("pointermove", { clientX: 20, clientY: 210, bubbles: true }),
   );
   const outline = Array.from(shadowRoot.querySelectorAll<HTMLElement>("div")).find(
-    (box) => box.style.transform === "translate(10px, 200px)",
+    (box) => box.style.transform === "translate(6px, 196px)",
   );
   if (!outline) throw new Error("hover outline not found");
 
   top = 80;
   window.dispatchEvent(new Event("scroll"));
 
-  expect(outline.style.transform).toBe("translate(10px, 80px)");
+  expect(outline.style.transform).toBe("translate(6px, 76px)");
   for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
   element.remove();
 });
@@ -356,10 +356,13 @@ it("outlines all of a hovered popup item, not just the part inside the scroll bo
   item.dispatchEvent(new PointerEvent("pointermove", { clientX: 20, clientY: 20, bubbles: true }));
 
   const outlines = Array.from(shadowRoot.querySelectorAll<HTMLElement>("div")).filter(
-    (box) => box.style.display === "block" && box.style.transform.startsWith("translate("),
+    (box) =>
+      box.style.display === "block" &&
+      box.style.width !== "" &&
+      box.style.transform.startsWith("translate("),
   );
   expect(outlines.map((box) => [box.style.transform, box.style.width, box.style.height])).toEqual([
-    ["translate(10px, 10px)", "320px", "40px"],
+    ["translate(6px, 6px)", "328px", "48px"],
   ]);
   for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
   scroller.remove();
@@ -387,10 +390,13 @@ it("still clips a hovered item in a fixed menu to the transformed container that
   item.dispatchEvent(new PointerEvent("pointermove", { clientX: 175, clientY: 25, bubbles: true }));
 
   const outlines = Array.from(shadowRoot.querySelectorAll<HTMLElement>("div")).filter(
-    (box) => box.style.display === "block" && box.style.transform.startsWith("translate("),
+    (box) =>
+      box.style.display === "block" &&
+      box.style.width !== "" &&
+      box.style.transform.startsWith("translate("),
   );
   expect(outlines.map((box) => [box.style.transform, box.style.width, box.style.height])).toEqual([
-    ["translate(150px, 10px)", "50px", "40px"],
+    ["translate(146px, 6px)", "58px", "48px"],
   ]);
   for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
   container.remove();
@@ -418,11 +424,18 @@ it("outlines a hovered element inside a display:contents wrapper that sets overf
   );
 
   const outlines = Array.from(shadowRoot.querySelectorAll<HTMLElement>("div")).filter(
-    (box) => box.style.display === "block" && box.style.transform.startsWith("translate("),
+    (box) =>
+      box.style.display === "block" &&
+      box.style.width !== "" &&
+      box.style.transform.startsWith("translate("),
   );
   expect(outlines.map((box) => [box.style.transform, box.style.width, box.style.height])).toEqual([
-    ["translate(100px, 200px)", "128px", "42px"],
+    ["translate(96px, 196px)", "136px", "50px"],
   ]);
+  const hoverLabels = Array.from(
+    shadowRoot.querySelectorAll<HTMLElement>(".t3-annotation-label"),
+  ).filter((label) => label.style.display === "block");
+  expect(hoverLabels.map((label) => label.textContent)).toEqual(["button"]);
   for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
   wrapper.remove();
 });

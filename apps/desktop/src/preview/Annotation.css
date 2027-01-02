@@ -44,8 +44,78 @@
   --t3-border: rgb(0 0 0 / 8%);
   --t3-input: rgb(0 0 0 / 10%);
   --t3-ring: oklch(0.488 0.217 264);
+  --t3-annotation-highlight: #3b82f6;
+  --t3-annotation-highlight-fill: rgb(59 130 246 / 22%);
+  --t3-annotation-highlight-foreground: white;
   color: var(--t3-foreground);
   font-family: var(--t3-font-sans);
+}
+
+.t3-annotation-veil {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+  background: var(--t3-annotation-highlight-fill);
+  z-index: 0;
+}
+
+.t3-annotation-label {
+  position: fixed;
+  pointer-events: none;
+  display: none;
+  box-sizing: border-box;
+  max-width: 17.5rem;
+  padding: 5px 10px 4px;
+  background: var(--t3-annotation-highlight);
+  border-radius: 8px 8px 0 0;
+  color: var(--t3-annotation-highlight-foreground);
+  font-family: var(--t3-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: visible;
+  z-index: 2;
+}
+
+.t3-annotation-label-shape {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + 8px);
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.t3-annotation-label[data-end="round"] {
+  border-radius: 8px 8px 8px 0;
+}
+
+.t3-annotation-label[data-end="round"] .t3-annotation-label-shape {
+  width: 100%;
+}
+
+.t3-annotation-label-shape path {
+  fill: var(--t3-annotation-highlight);
+}
+
+.t3-annotation-label-text {
+  position: relative;
+  z-index: 1;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.t3-annotation-label[data-placement="below"] {
+  padding: 4px 10px 5px;
+  border-radius: 0 0 8px 8px;
+}
+
+.t3-annotation-label[data-placement="below"][data-end="round"] {
+  border-radius: 0 8px 8px 8px;
 }
 
 * {
